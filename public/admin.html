@@ -144,6 +144,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .setting{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .setting:last-child{border-bottom:0}
 .oneclick{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.warnbox{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(229,72,77,.12);border:1px solid rgba(229,72,77,.35);font-size:13px;line-height:1.6}
 .bigbtn{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 20px;border-radius:14px;border:1px solid var(--line-2);background:var(--panel-2);cursor:pointer;text-align:left;color:inherit;font:inherit;transition:background .15s,border-color .15s,transform .1s}
 .bigbtn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22)}
 .bigbtn:active{transform:scale(.99)}
@@ -194,7 +195,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
 <main>
   <div class="topbar">
     <div><h1 id="viewTitle">概览与遥控</h1><div class="sub" id="viewSub"></div></div>
-    <div class="actions"><a class="btn" href="/checkin" target="_blank">签到页 ↗</a><a class="btn primary" href="/screen.html" target="_blank">打开大屏 ↗</a></div>
+    <div class="actions"><a class="btn" href="/checkin" target="_blank">签到页 ↗</a><a class="btn" href="/qr" target="_blank">签到二维码 ↗</a><a class="btn primary" href="/screen.html" target="_blank">打开大屏 ↗</a></div>
   </div>
 
   <!-- 概览 -->
@@ -235,7 +236,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
     <div class="card">
       <h3>新增奖项</h3>
       <div class="row">
-        <input class="input" id="pName" placeholder="奖项名，如 一等奖" style="flex:1;min-width:140px">
+        <input class="input" id="pName" list="prizeNames" placeholder="奖项名：下拉选或直接输入" style="flex:1;min-width:140px" autocomplete="off">
+        <datalist id="prizeNames"><option value="特等奖"><option value="一等奖"><option value="二等奖"><option value="三等奖"><option value="四等奖"><option value="五等奖"><option value="总裁奖"><option value="董事长奖"><option value="幸运奖"><option value="阳光普照奖"><option value="鼓励奖"><option value="参与奖"><option value="加码奖"><option value="惊喜奖"><option value="优秀员工奖"><option value="最佳团队奖"></datalist>
         <input class="input" id="pGift" placeholder="奖品，如 MacBook Pro" style="flex:1.4;min-width:160px">
         <input class="input" id="pCount" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额">
         <input class="input" id="pPer" type="number" min="0" placeholder="每次抽" style="width:90px" title="每次抽几人，留空则在抽奖时自己填">
@@ -319,8 +321,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
     <div class="card" style="margin-bottom:16px;overflow:visible;z-index:5">
       <h3>一键切换 <span class="hint">鼠标放到按钮上看说明</span></h3>
       <div class="oneclick">
-        <button class="bigbtn" onclick="oneRehearsal()" data-tip="清掉上次的测试签到和全部中奖记录，生成 50 个带照片的测试签到，奖项换成彩排用的 5 个：三等奖 30（iWatch）、二等奖 8（创维 75 寸电视）、一等奖 6（iPhone）、特等奖 1（现金 1 万元）、总裁奖 1（现金 88888 元，冲刺模式）。抽奖球每轮最多 10 人，30 个分 3 轮。真实签到保留，大屏回到签到墙。"><b>一键彩排</b><span>50 个测试签到 + 彩排奖项</span></button>
-        <button class="bigbtn live" onclick="oneLive()" data-tip="彩排结束、正式开场前点：清空所有签到（测试和彩排时同事的扫码）和所有中奖记录，大屏回到签到墙、重新开放签到。奖项、主题、Logo、音乐、员工名单都保留。如有真实签到，会先自动归档备份。"><b>一键年会</b><span>清空彩排数据，准备正式开场</span></button>
+        <button class="bigbtn" onclick="oneRehearsal()" data-tip="清掉上次的测试签到和全部中奖记录，生成 50 个带照片的测试签到，奖项换成彩排用的 5 个（现有奖项会先存起来，一键年会时可恢复）：三等奖 30（iWatch）、二等奖 8（创维 75 寸电视）、一等奖 6（iPhone）、特等奖 1（现金 1 万元）、总裁奖 1（现金 88888 元，冲刺模式）。抽奖球每轮最多 10 人，30 个分 3 轮。真实签到保留，大屏回到签到墙。"><b>一键彩排</b><span>50 个测试签到 + 彩排奖项</span></button>
+        <button class="bigbtn live" onclick="oneLive()" data-tip="彩排结束、正式开场前点：清空所有签到（测试和彩排时同事的扫码）和所有中奖记录，大屏回到签到墙、重新开放签到。彩排前的正式奖项自动恢复（没有的话清掉彩排奖项），主题、Logo、音乐、员工名单保留。如有真实签到，会先自动归档备份。"><b>一键年会</b><span>清空彩排数据，准备正式开场</span></button>
       </div>
     </div>
     <div class="grid g2e">
@@ -405,6 +407,8 @@ async function load() {
   $('dPrize').innerHTML = S.prizes.map(p => `<option value="${p.id}">${p.mode === 'race' ? '冲刺赛' : '抽奖球'} · ${esc(p.name)}${p.gift ? ' · ' + esc(p.gift) : ''}（${won(p.id)}/${p.count}）</option>`).join('') || '<option>请先添加奖项</option>';
   if (cur && S.prizes.some(p => p.id === cur)) $('dPrize').value = cur;
   else { const nx = S.prizes.find(p => won(p.id) < p.count); if (nx) $('dPrize').value = nx.id; }
+  // 当前奖项抽完就自动切到下一个没抽完的（抽奖进行中不动）
+  if (ROUND.phase === 'idle') { const v = $('dPrize').value, i = S.prizes.findIndex(p => p.id === v); if (i < 0 || won(v) >= S.prizes[i].count) for (let k = 1; k <= S.prizes.length; k++) { const p = S.prizes[(i + k + S.prizes.length) % S.prizes.length]; if (won(p.id) < p.count) { $('dPrize').value = p.id; break; } } }
   syncN();
   loadRoster().catch(() => {});
   [...$('sStyle').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.sphereStyle || 'tiles')));
@@ -516,15 +520,21 @@ function mainAct() {
 const ctl = action => (action === 'logo' && S && !S.participants.length) ? toast('至少一人签到才能揭幕') : api('/api/control', 'POST', { action, prizeId: $('dPrize').value, n: +$('dN').value }).then(() => { const m = { mosaic: '已切到签到墙', sphere: '已切到抽奖', logo: '揭幕！' }[action]; if (m) toast(m); }).catch(() => {});
 // 一键彩排 / 一键年会
 async function oneRehearsal() {
-  const mk = S.participants.filter(p => p.source === 'mock').length;
-  if (!await ask({ title: '一键彩排？', desc: `将生成 <b>50</b> 个测试签到，奖项换成彩排的 5 个奖项${S.prizes.length ? `（替换现有 <b>${S.prizes.length}</b> 个奖项）` : ''}${mk || S.winners.length ? `，并清除${mk ? ` <b>${mk}</b> 个旧测试签到` : ''}${S.winners.length ? ` <b>${S.winners.length}</b> 条中奖记录` : ''}` : ''}。真实签到保留。`, ok: '开始彩排' })) return;
+  const mk = S.participants.filter(p => p.source === 'mock').length, ps = S.prizes.filter(p => !p.rehearsal);
+  const warn = ps.length ? `<div class="warnbox">⚠️ 会用彩排奖项替换现有的 <b>${ps.length}</b> 个奖项：${ps.map(p => esc(p.name)).join('、')}<br>不用担心，它们会先存起来，点「一键年会」时可以恢复。</div>` : '';
+  if (!await ask({ title: '一键彩排？', desc: `将生成 <b>50</b> 个测试签到，奖项换成彩排的 5 个${mk || S.winners.length ? `，并清除${mk ? ` <b>${mk}</b> 个旧测试签到` : ''}${S.winners.length ? ` <b>${S.winners.length}</b> 条中奖记录` : ''}` : ''}。真实签到保留。`, body: warn, ok: '开始彩排' })) return;
   await api('/api/oneclick/rehearsal', 'POST'); toast('彩排数据已就绪'); load();
 }
 async function oneLive() {
   const n = S.participants.length, mk = S.participants.filter(p => p.source === 'mock').length, w = S.winners.length;
-  if (!n && !w) return toast('已经是干净状态，可以开始年会');
-  if (!await ask({ title: '一键年会？', desc: `将清空 <b>${n}</b> 个签到${mk ? `（其中测试 ${mk} 个）` : ''}${w ? `和 <b>${w}</b> 条中奖记录` : ''}，大屏回到签到墙。奖项、主题、Logo、音乐、员工名单保留。${n > mk ? '<br>有真实签到，会先自动归档备份。' : ''}`, ok: '清空并开始', danger: true })) return;
-  const d = await api('/api/oneclick/live', 'POST'); toast(d.archive ? '已备份并清空，可以开始年会' : '已清空，可以开始年会'); load(); loadArch();
+  const saved = S.savedPrizes || [], reh = S.prizes.length && S.prizes.some(p => p.rehearsal);
+  if (!n && !w && !reh) return toast('已经是干净状态，可以开始年会');
+  // 奖项：彩排前存过正式奖项 → 默认恢复；没存过但现在是彩排奖项 → 默认清掉
+  const pz = saved.length ? `<label class="chk"><input type="checkbox" id="lvPrizes" checked> 恢复彩排前的 ${saved.length} 个奖项（${saved.map(p => esc(p.name)).join('、')}），替换掉彩排奖项</label>`
+    : reh ? `<label class="chk"><input type="checkbox" id="lvPrizes" checked> 同时清除彩排奖项（之后在「奖项」页设置正式奖项）</label>` : '';
+  if (!await ask({ title: '一键年会？', desc: `将清空 <b>${n}</b> 个签到${mk ? `（其中测试 ${mk} 个）` : ''}${w ? `和 <b>${w}</b> 条中奖记录` : ''}，大屏回到签到墙。主题、Logo、音乐、员工名单保留。${n > mk ? '<br>有真实签到，会先自动归档备份。' : ''}`, body: pz, ok: '清空并开始', danger: true })) return;
+  const d = await api('/api/oneclick/live', 'POST', { prizes: $('lvPrizes') && $('lvPrizes').checked });
+  toast((d.archive ? '已备份并清空' : '已清空') + (d.prizes === 'restored' ? '，正式奖项已恢复' : d.prizes === 'cleared' ? '，请设置正式奖项' : '') + '，可以开始年会'); load(); loadArch();
 }
 // 预览窗：按 1600×900 渲染再按框宽缩放
 function fitPv() { const f = document.querySelector('.pv-frame'); if (f && f.clientWidth) $('pv').style.transform = `scale(${f.clientWidth / 1600})`; }

@@ -35,8 +35,8 @@ const BG_DIR = path.join(DATA_DIR, 'bg');
 fs.mkdirSync(BG_DIR, { recursive: true });
 
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
-let db = { participants: [], prizes: [], winners: [], roster: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
-if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; }
+let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
+if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
@@ -119,6 +119,7 @@ function deviceId(req, res) {
 }
 
 // 签到入口：按所在 App 自动选择接口，没有配置就落到自填
+app.get('/qr', (req, res) => res.sendFile(path.join(__dirname, 'public', 'qr.html')));
 app.get('/checkin', (req, res) => {
   if (!db.settings.checkinOpen) return res.sendFile(path.join(__dirname, 'public', 'closed.html'));
   const ua = req.headers['user-agent'] || '';
@@ -185,6 +186,7 @@ app.get('/api/state', (req, res) => {
     title: (db.settings.title || '').trim() || config.title,
     participants: db.participants.map(publicP),
     prizes: db.prizes,
+    savedPrizes: db.savedPrizes.map(p => ({ name: p.name, count: p.count })),
     winners: db.winners,
     settings: db.settings,
     round: roundPublic(),
@@ -332,6 +334,7 @@ app.post('/api/prizes', admin, (req, res) => {
 });
 app.put('/api/prizes/:id', admin, (req, res) => {
   const p = db.prizes.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
+  delete p.rehearsal;
   ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : req.body[k]));
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
@@ -406,7 +409,9 @@ app.post('/api/oneclick/rehearsal', admin, (req, res) => {
   db.winners = [];
   makeMock(50, true);
   // 每次抽：抽奖球最多 10 人一轮（30 个就是 3 轮），冲刺赛 1 人
-  db.prizes = REHEARSAL_PRIZES.map(z => ({ id: id(), ...z, perDraw: Math.min(z.count, z.mode === 'race' ? 3 : 10) }));
+  // 现有的正式奖项先存起来，一键年会时恢复（已经是彩排奖项就不重复存）
+  const real = db.prizes.filter(z => !z.rehearsal); if (real.length) db.savedPrizes = real;
+  db.prizes = REHEARSAL_PRIZES.map(z => ({ id: id(), ...z, perDraw: Math.min(z.count, z.mode === 'race' ? 3 : 10), rehearsal: true }));
   db.settings.checkinOpen = true;
   backToWall(); save(); toScreens('refresh', {});
   res.json({ ok: true, participants: db.participants.length, prizes: db.prizes.length });
@@ -418,8 +423,14 @@ app.post('/api/oneclick/live', admin, (req, res) => {
   db.winners = []; db.participants = [];
   for (const f of fs.readdirSync(AVATAR_DIR)) if (!f.startsWith('mock-') && db.settings.logoImage !== `/avatars/${f}`) fs.rmSync(path.join(AVATAR_DIR, f), { force: true });
   db.settings.checkinOpen = true;
+  // 奖项：prizes=true 时，有存起来的正式奖项就恢复，否则清掉彩排奖项；没勾就原样保留
+  let prizes = 'kept';
+  if (req.body && req.body.prizes) {
+    if (db.savedPrizes.length) { db.prizes = db.savedPrizes; db.savedPrizes = []; prizes = 'restored'; }
+    else if (db.prizes.some(z => z.rehearsal)) { db.prizes = db.prizes.filter(z => !z.rehearsal); prizes = 'cleared'; }
+  }
   backToWall(); save(); toScreens('refresh', {});
-  res.json({ ok: true, archive: a });
+  res.json({ ok: true, archive: a, prizes });
 });
 // 员工名单（白名单）
 const rosterView = () => { const done = new Set(db.participants.map(p => p.rosterKey).filter(Boolean)); return db.roster.map(r => ({ ...r, checked: done.has(r.name + '|' + (r.dept || '')) })); };
@@ -508,7 +519,7 @@ app.post('/api/archive', admin, (req, res) => {
   if (reset) {
     db.winners = []; db.participants = [];
     for (const f of fs.readdirSync(AVATAR_DIR)) if (!f.startsWith('mock-') && db.settings.logoImage !== `/avatars/${f}`) fs.rmSync(path.join(AVATAR_DIR, f), { force: true });
-    if (clearPrizes) db.prizes = [];
+    if (clearPrizes) { db.prizes = []; db.savedPrizes = []; }
     if (clearRoster) { db.roster = []; db.settings.rosterOnly = false; }
     db.settings.stage = 'mosaic'; save(); toScreens('refresh', {});
   }

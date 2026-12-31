@@ -17,9 +17,9 @@ canvas.scene{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;transitio
 #qr img{width:100%;display:block}
 #qr .t{margin-top:1.2vh;font-size:1.7vh;color:var(--text-2);letter-spacing:.2em}
 /* 右下人数 */
-#count{position:fixed;right:3vh;bottom:3vh;z-index:5;padding:1.8vh 2.6vh;text-align:right;transition:opacity .5s}
+#count{position:fixed;right:3vh;bottom:3vh;z-index:5;padding:1.8vh 2.6vh;text-align:center;min-width:14vh;box-sizing:border-box;transition:opacity .5s}
 #count b{display:block;font-size:6.2vh;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
-#count span{font-size:1.6vh;color:var(--text-2);letter-spacing:.2em}
+#count span{font-size:1.6vh;color:var(--text-2);letter-spacing:.2em;padding-left:.2em}
 /* 底部控制坞 */
 #dock{position:fixed;left:50%;bottom:3vh;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:1.2vh;padding:1vh 1vh 1vh 2vh;transition:opacity .4s,transform .4s}
 #dock select,#dock input{font:inherit;font-size:1.8vh;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--glass-border);border-radius:999px;padding:.9vh 1.6vh;outline:0}
@@ -963,6 +963,12 @@ function loop(t) {
 }
 
 // =============== 抽奖流程 ===============
+function nextOpenPrize(S, curId) {
+  const won = id => S.winners.filter(w => w.prizeId === id).length, list = S.prizes, i = list.findIndex(p => p.id === curId);
+  if (i >= 0 && won(curId) < list[i].count) return list[i];
+  for (let k = 1; k <= list.length; k++) { const p = list[((i < 0 ? -1 : i) + k + list.length) % list.length]; if (won(p.id) < p.count) return p; }
+  return null;
+}
 function curPrize() { return S.prizes.find(p => p.id === $('prize').value); }
 function renderDock() {
   const sel = $('prize'), cur = sel.value;
@@ -970,6 +976,8 @@ function renderDock() {
     return `<option value="${p.id}">${p.mode === 'race' ? '冲刺赛' : '抽奖球'} · ${esc(p.name)}${p.gift ? ' · ' + esc(p.gift) : ''}（${won}/${p.count}）</option>`; }).join('') || '<option value="">请先在后台添加奖项</option>';
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
   else { const nx = S.prizes.find(p => S.winners.filter(w => w.prizeId === p.id).length < p.count); if (nx) sel.value = nx.id; }
+  // 当前奖项抽完了（且不在抽奖/揭晓中）就自动切到下一个没抽完的奖项
+  if (!busy) { const nx = nextOpenPrize(S, sel.value); if (nx && nx.id !== sel.value) sel.value = nx.id; }
   updateLeft();
 }
 let nSig = '';
@@ -1042,6 +1050,7 @@ function closeModal() {
   $('btn').disabled = false; $('btn').textContent = '开始'; $('btn').classList.remove('rose');
   $('dock').classList.remove('dim'); $('cheer').classList.add('hidden');
   if (scene === 'race') { if (!B.tiles.length) buildSphere(); show('sphere'); }
+  renderDock();
 }
 $('btn').onclick = () => busy ? stop() : start();
 $('modal').onclick = closeModal;

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>扫码签到</title>
+<link rel="stylesheet" href="/glass.css">
+<style>
+/* 单独的签到二维码页：给门口的电视 / 第二块屏 / 易拉宝旁的平板用 */
+html,body{height:100%;overflow:hidden;background:#07060f}
+.bg{position:fixed;inset:0;background:radial-gradient(ellipse 75% 60% at 50% 36%,#151821 0%,#0b0c11 52%,#040405 100%)}
+.wrap{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4vh;padding:4vh;text-align:center}
+h1{margin:0;font-size:5.2vh;font-weight:700;letter-spacing:.3em;padding-left:.3em}
+.sub{margin-top:1.4vh;font-size:2.2vh;color:var(--text-2);letter-spacing:.2em}
+.card{padding:2.4vh;border-radius:3vh}
+.code{background:#fff;border-radius:2vh;padding:2.2vh;width:min(56vh,80vw);aspect-ratio:1}
+.code img{width:100%;height:100%;display:block}
+.tip{font-size:2.6vh;letter-spacing:.35em;padding-left:.35em}
+.count{font-size:2vh;color:var(--text-2);letter-spacing:.15em}
+.count b{font-size:3.4vh;color:#fff;font-variant-numeric:tabular-nums;margin:0 .4em}
+.closed .code{filter:grayscale(1) opacity(.25)}
+.closed .tip{color:var(--text-3)}
+</style></head>
+<body>
+<div class="bg"></div>
+<div class="wrap" id="wrap">
+  <div><h1 id="title">年会抽奖</h1><div class="sub" id="slogan"></div></div>
+  <div class="card glass"><div class="code"><img src="/api/qr.svg" alt="签到二维码"></div></div>
+  <div class="tip" id="tip">手机扫码签到</div>
+  <div class="count">已签到<b id="num">0</b>人</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+async function load() {
+  const S = await (await fetch('/api/state')).json();
+  document.title = S.title + ' · 扫码签到';
+  $('title').textContent = S.title;
+  $('slogan').textContent = S.settings.slogan || '';
+  $('num').textContent = S.participants.length;
+  const open = S.settings.checkinOpen !== false;
+  $('wrap').classList.toggle('closed', !open);
+  $('tip').textContent = open ? '手机扫码签到' : '签到已结束';
+}
+load();
+const es = new EventSource('/api/events?role=screen');
+let t; es.addEventListener('checkin', e => { const d = JSON.parse(e.data); if (d.count != null) $('num').textContent = d.count; });
+es.addEventListener('refresh', () => { clearTimeout(t); t = setTimeout(load, 200); });
+</script>
+</body></html>
