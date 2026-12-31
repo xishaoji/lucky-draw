@@ -114,6 +114,8 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #sound.hidden{opacity:0;pointer-events:none}
 body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.preview #sound,body.preview #list,body.preview #hintKoi,body.preview #cheer{display:none!important}
 #keys{position:fixed;top:1.4vh;right:2vh;z-index:5;font-size:1.2vh;color:var(--text-3);letter-spacing:.05em}
+#notice{position:fixed;left:50%;top:33vh;z-index:30;padding:1.4vh 3vh;font-size:2.2vh;color:#fff;opacity:0;transform:translate(-50%,1vh);transition:opacity .3s,transform .3s;pointer-events:none;white-space:nowrap}
+#notice.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head><body>
 <div class="aurora" id="stageBg" data-bg="graphite"><i></i><i></i><i></i><i></i><div id="bgImg"></div></div>
@@ -125,6 +127,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <div id="qr" class="glass"><div class="code"><img src="/api/qr.svg" alt=""></div><div class="t">扫码签到</div></div>
 <div id="count" class="glass"><b id="num">0</b><span>已签到</span></div>
 <div id="slogan" class="glass pill gold-text"></div>
+<div id="notice" class="glass pill"></div>
 <div id="hintKoi" class="glass pill hidden">拿出手机 · 狂点为抽奖球加速</div>
 <div id="cheer" class="hidden"></div>
 <div id="countdown"></div>
@@ -228,8 +231,10 @@ function fillDups() {
   const ps = S.participants; if (!ps.length) return;
   let k = 0; M.slots.forEach(s => { if (!s.p) { s.p = ps[k++ % ps.length]; s.dup = true; s.born = performance.now(); } });
 }
+function notice(m) { const n = $('notice'); n.textContent = m; n.classList.add('show'); clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove('show'), 2200); }
 function revealLogo() {
-  if (M.revealed || !S.participants.length) return;
+  if (!M.revealed && !S.participants.length) return notice('至少一人签到才能揭幕');
+  if (M.revealed) return;
   M.revealed = true; M.revealAt = performance.now(); $('modeName').textContent = '揭幕'; report();
   const ps = S.participants; let k = 0;
   M.revealOrder.forEach((i, n) => { const s = M.slots[i]; if (!s.p) { s.p = ps[k++ % ps.length]; s.dup = true; } s.delay = n * (1800 / M.slots.length); });

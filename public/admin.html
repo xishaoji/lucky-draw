@@ -160,8 +160,8 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .feed .it{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .feed .it:last-child{border-bottom:0}
 .feed .time{margin-left:auto;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}
-.toast{position:fixed;right:24px;bottom:24px;z-index:50;padding:10px 16px;border-radius:10px;background:#fff;color:#0a0a0c;font-weight:500;opacity:0;transform:translateY(8px);transition:all .25s;pointer-events:none}
-.toast.show{opacity:1;transform:none}
+.toast{position:fixed;left:50%;top:33vh;z-index:200;max-width:86vw;padding:11px 20px;border-radius:12px;background:#fff;color:#0a0a0c;font-weight:500;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.45);opacity:0;transform:translate(-50%,8px);transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
 .qrbox{display:flex;gap:16px;align-items:center}
 .qrbox img{width:110px;height:110px;background:#fff;border-radius:10px;padding:6px}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--panel-2);padding:2px 6px;border-radius:5px;color:var(--text-2)}
@@ -495,7 +495,7 @@ function mainAct() {
   if (ROUND.phase === 'idle' && sc === 'mosaic') return ctl(SCR.revealed ? 'sphere' : 'logo');
   ctl('primary');
 }
-const ctl = action => api('/api/control', 'POST', { action, prizeId: $('dPrize').value, n: +$('dN').value }).then(() => { const m = { mosaic: '已切到签到墙', sphere: '已切到抽奖', logo: '揭幕！' }[action]; if (m) toast(m); });
+const ctl = action => (action === 'logo' && S && !S.participants.length) ? toast('至少一人签到才能揭幕') : api('/api/control', 'POST', { action, prizeId: $('dPrize').value, n: +$('dN').value }).then(() => { const m = { mosaic: '已切到签到墙', sphere: '已切到抽奖', logo: '揭幕！' }[action]; if (m) toast(m); });
 // 预览窗：按 1600×900 渲染再按框宽缩放
 function fitPv() { const f = document.querySelector('.pv-frame'); if (f && f.clientWidth) $('pv').style.transform = `scale(${f.clientWidth / 1600})`; }
 addEventListener('resize', fitPv); new ResizeObserver(fitPv).observe(document.querySelector('.pv-frame'));
