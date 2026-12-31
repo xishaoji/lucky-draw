@@ -1,0 +1,18 @@
+# 用法：改好下面三项，然后 docker compose up -d
+# 大屏 http://<PUBLIC_URL>/screen.html   后台 /admin.html
+services:
+  lucky-draw:
+    build: .
+    image: lucky-draw:latest
+    container_name: lucky-draw
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # 手机扫码要能打开的地址：局域网填 http://本机IP:3000，有域名填 https://你的域名
+      PUBLIC_URL: "http://192.168.1.10:3000"
+      ADMIN_PASSWORD: "请改成你的后台口令"
+      TITLE: "年会抽奖"
+    volumes:
+      # 签到、中奖、头像、音乐、归档都在这里，升级或重建容器不会丢
+      - ./data:/data

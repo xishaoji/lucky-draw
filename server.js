@@ -19,9 +19,9 @@ function lanIp() {
 }
 config.publicUrl = (config.publicUrl || process.env.PUBLIC_URL || `http://${lanIp()}:${config.port}`).replace(/\/$/, '');
 config.adminPassword = config.adminPassword || process.env.ADMIN_PASSWORD || 'admin';
-config.title = config.title || '年会抽奖';
+config.title = config.title || process.env.TITLE || '年会抽奖';
 
-const DATA_DIR = config.dataDir || path.join(__dirname, 'data');
+const DATA_DIR = config.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data');
 const AVATAR_DIR = path.join(DATA_DIR, 'avatars');
 fs.mkdirSync(AVATAR_DIR, { recursive: true });
 // 彩排用的测试照片（seed/avatars/mock-*.jpg）首次启动时拷到数据目录，彩排不依赖外网
@@ -488,6 +488,7 @@ app.listen(config.port, () => {
   console.log(`抽奖服务已启动 ${config.publicUrl}`);
   console.log(`  大屏：${config.publicUrl}/screen.html   后台：${config.publicUrl}/admin.html   签到：${config.publicUrl}/checkin`);
   console.log(`  本机大屏也可以直接打开 http://localhost:${config.port}/screen.html`);
+  if (fs.existsSync('/.dockerenv') && !process.env.PUBLIC_URL && !(fs.existsSync(CONFIG_FILE) && JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).publicUrl)) console.log('  ⚠ 在 Docker 里运行请设置 PUBLIC_URL（如 http://192.168.1.10:3000），否则手机扫码打不开');
   if (config.adminPassword === 'admin') console.log('  ⚠ 后台口令还是默认的 admin，请在 config.json 里修改');
   console.log('  已启用接口：', ['self', ...providers.list.filter(p => p.enabled(config)).map(p => p.name)].join(', '));
 });
