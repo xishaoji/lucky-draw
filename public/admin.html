@@ -494,7 +494,8 @@ function fitPv() { const f = document.querySelector('.pv-frame'); if (f && f.cli
 addEventListener('resize', fitPv); new ResizeObserver(fitPv).observe(document.querySelector('.pv-frame'));
 let pvCur = 'sphere';
 function pvScene(v) { pvCur = v; [...$('pvScene').children].forEach(b => b.classList.toggle('on', b.dataset.v === v)); $('pv').contentWindow.postMessage({ scene: v }, location.origin); }
-function pvConfetti() { pvScene('reveal'); }
+// 试彩屑：在当前预览画面上放一次彩屑，不切换画面
+function pvConfetti() { $('pv').contentWindow.postMessage({ confetti: true }, location.origin); }
 const setTheme = patch => api('/api/settings', 'PUT', patch).then(() => { if (patch.bgTheme && S.settings.bgImage) return upBg(null); toast('已切换'); load(); });
 // 背景图：浏览器里先缩到最长边 2560、转 JPG，再上传
 $('bgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; toast('处理中…');
