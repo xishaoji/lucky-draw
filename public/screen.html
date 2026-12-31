@@ -363,7 +363,7 @@ function sqSprite(p) {
   let s = SQ.get(pk(p)); if (s) return s;
   const S2 = 128, c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d');
   x.beginPath(); x.roundRect(2, 2, S2 - 4, S2 - 4, 28); x.save(); x.clip();
-  const k = Math.max(S2 / i.width, S2 / i.height); x.drawImage(i, (S2 - i.width * k) / 2, (S2 - i.height * k) / 2, i.width * k, i.height * k);
+  const k = Math.max(S2 / i.width, S2 / i.height); if (p.scenery) x.filter = 'saturate(.8) brightness(.78)'; x.drawImage(i, (S2 - i.width * k) / 2, (S2 - i.height * k) / 2, i.width * k, i.height * k);
   const g = x.createLinearGradient(0, 0, 0, S2); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); x.fillStyle = g; x.fillRect(0, 0, S2, S2); x.restore();
   x.beginPath(); x.roundRect(2.5, 2.5, S2 - 5, S2 - 5, 28); x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 2; x.stroke();
   SQ.set(pk(p), c); return c;
@@ -372,7 +372,8 @@ const isFlat = () => ['tiles', 'smoke', 'gold', 'ring'].includes(B.style);
 const isWarm = () => B.style === 'gold';
 function buildSphere() {
   B.x = setupCanvas(B.cv);
-  const ps = S.participants; if (!ps.length) { B.tiles = []; return; }
+  const ps = S.participants, scn = S.scenery || [];
+  if (!ps.length && !scn.length) { B.tiles = []; return; }
   B.R = Math.min(W, H) * 0.28;
   // 纬度环布局：目标 ~380 块，人少重复头像
   B.style = (S.settings && S.settings.sphereStyle) || 'tiles';
@@ -389,7 +390,10 @@ function buildSphere() {
       tiles.push({ x: cl * Math.sin(lon), y: Math.sin(lat), z: cl * Math.cos(lon), lat, rot: isFlat() ? 0 : rand(-0.5, 0.5) });
     }
   }
-  tiles.forEach((t, i) => { t.p = shuffled[i % shuffled.length]; });
+  // 每人一块、随机位置；剩下的位置用风景照铺满（没有风景照时才重复头像）
+  const order = tiles.map((_, i) => i).sort(() => Math.random() - .5);
+  const scnP = scn.slice().sort(() => Math.random() - .5).map((u, k) => ({ id: 'scn' + k, avatar: u, name: '', scenery: true }));
+  order.forEach((ti, n) => { tiles[ti].p = n < shuffled.length ? shuffled[n] : scnP.length ? scnP[(n - shuffled.length) % scnP.length] : shuffled[n % shuffled.length]; });
   B.tiles = tiles;
   // 经纬线（玻璃上的细线）
   B.grid = [];
@@ -406,7 +410,8 @@ function rotate(t) { return rot3(t.x, t.y, t.z); }
 function newcomerToSphere(p) {
   if (!B.tiles.length) return;
   const counts = {}; B.tiles.forEach(t => counts[t.p.id] = (counts[t.p.id] || 0) + 1);
-  let cand = B.tiles.filter(t => counts[t.p.id] > 1 && rotate(t)[2] > .4);
+  let cand = B.tiles.filter(t => t.p.scenery && rotate(t)[2] > .4);
+  if (!cand.length) cand = B.tiles.filter(t => counts[t.p.id] > 1 && rotate(t)[2] > .4);
   if (!cand.length) cand = B.tiles.filter(t => rotate(t)[2] > .4);
   const t = cand[Math.floor(Math.random() * cand.length)]; if (!t) return;
   t.p = p; B.pops.set(t, { t0: performance.now(), dur: 2000 });
@@ -425,7 +430,7 @@ function drawSphere(t, dt) {
   // 抽奖中：一次只突出一个头像，慢慢放大再缩回，前一个快收完时下一个才开始
   if (B.phase === 'spinning' && t >= B.nextPop) {
     // 球从左往右转：优先挑左半边刚转过来的头像；弹出时脱离球面、停在原处慢慢放大再缩回，不会被转走
-    const front = B.tiles.filter(tt => { const q = rotate(tt); return q[2] > .55 && q[0] > -.72 && q[0] < -.08 && Math.abs(q[1]) < .6; });
+    const front = B.tiles.filter(tt => { if (tt.p.scenery) return false; const q = rotate(tt); return q[2] > .55 && q[0] > -.72 && q[0] < -.08 && Math.abs(q[1]) < .6; });
     if (front.length) B.floats.push({ tt: front[Math.floor(Math.random() * front.length)], t0: t, dur: 2000 });
     B.nextPop = t + POP_GAP;
   }
@@ -505,6 +510,14 @@ function drawSphere(t, dt) {
   drawFloats(x, P, t, cx);
   if (winnersOnTop) for (const q of tiles) if (B.winnerTiles.includes(q.tt)) drawTile(x, q, P, t, false);
   if (B.style === 'pearl' || isFlat()) drawReflection(x, cx, cy, R);
+  // 还没人签到：球上方一行提示
+  if (!S.participants.length) {
+    const ff = getComputedStyle(document.body).fontFamily, y = cy - R * 1.27, a = .9 + .1 * Math.sin(t / 900);
+    x.save(); x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `600 ${Math.round(R * .1)}px ${ff}`; x.fillStyle = `rgba(255,255,255,${.92 * a})`; x.shadowColor = 'rgba(0,0,0,.6)'; x.shadowBlur = 18; x.fillText('还没有人签到', cx, y);
+    x.font = `400 ${Math.round(R * .06)}px ${ff}`; x.fillStyle = 'rgba(255,255,255,.62)'; x.fillText('扫码签到，你的头像会出现在这颗球上', cx, y + R * .1);
+    x.restore();
+  }
   // 新签到欢迎
   if (B.newcomer) {
     const k = (t - B.newcomer.t0) / 2600; if (k > 1) B.newcomer = null;
@@ -775,7 +788,7 @@ function drawTile(x, q, P, t, back) {
   }
   x.save();
   if (glow) { x.globalCompositeOperation = 'lighter'; const gr = x.createRadialGradient(cx0, cy0, 0, cx0, cy0, Math.abs(a) * 2.2); gr.addColorStop(0, `rgba(${flat ? '235,228,210' : '255,255,255'},${(flat ? .28 : .5) * glow})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.beginPath(); x.arc(cx0, cy0, Math.abs(a) * 2.2, 0, 6.3); x.fill(); x.globalCompositeOperation = 'source-over'; }
-  x.globalAlpha = alpha;
+  x.globalAlpha = alpha * (back && tt.p.scenery ? .5 : 1);
   // 厚度：沿法线往球里偏一点画出硬币侧边，侧面越斜越明显
   if (flat) { // 圆角方块，正面按朝向轻微压暗，边缘自然融进黑色背景
     if (!back && !lift) { shade = Math.min(.72, (1 - q.Z) * .72 + (1 - lam) * .12); const e = Math.min(1, Math.max(0, (q.Z - .02) / .3)); x.globalAlpha *= e * e * (3 - 2 * e); }
@@ -1056,7 +1069,7 @@ async function load(newId) {
   { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; }
   const lk = (S.settings.logoText || '') + '|' + (S.settings.logoImage || '');
   if (firstLoad || lk !== lastLogoKey) { lastLogoKey = lk; buildMask(); } else assignMosaic(false, newId);
-  if (!busy && B.x) { if (newId && B.tiles.length && S.participants.length > 1) { const p = S.participants.find(p => p.id === newId); if (p) newcomerToSphere(p); } else if (!newId) buildSphere(); }
+  if (!busy && B.x) { if (newId && B.tiles.length) { const p = S.participants.find(p => p.id === newId); if (p) newcomerToSphere(p); } else if (!newId) buildSphere(); }
   if (firstLoad) { firstLoad = false; if (S.settings.stage === 'draw') { buildSphere(); show('sphere'); } }
   if (!PREVIEW) { Music.config(S.settings.music || {}); if (firstMusic) { firstMusic = false; Music.play('idle'); } soundHint(); }
   renderDock(); renderList();

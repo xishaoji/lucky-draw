@@ -102,6 +102,10 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/avatars', express.static(AVATAR_DIR, { maxAge: '7d' }));
 app.use('/music', express.static(MUSIC_DIR, { maxAge: '1h' }));
 app.use('/bg', express.static(BG_DIR, { maxAge: '7d' }));
+// 内置风景照（真实摄影，Unsplash License）：抽奖球人数不够时用来铺满
+const SCENERY_DIR = path.join(__dirname, 'seed', 'scenery');
+const SCENERY = fs.existsSync(SCENERY_DIR) ? fs.readdirSync(SCENERY_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/scenery/' + f) : [];
+app.use('/scenery', express.static(SCENERY_DIR, { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 function getCookie(req, name) {
@@ -185,6 +189,7 @@ app.get('/api/state', (req, res) => {
     settings: db.settings,
     round: roundPublic(),
     checkinUrl: `${config.publicUrl}/checkin`,
+    scenery: SCENERY,
     screen: screenState,
     providers: providers.list.map(p => ({ name: p.name, label: p.label, enabled: p.enabled(config) })),
   });
