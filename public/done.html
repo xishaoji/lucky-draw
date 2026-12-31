@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>已签到</title>
+<link rel="stylesheet" href="/glass.css"><link rel="stylesheet" href="/mobile.css">
+</head><body>
+<div class="aurora"><i></i><i></i><i></i><i></i></div>
+<div class="wrap"><div class="card glass" id="card"></div></div>
+<script>
+// 签到后的手机：等待 → 抽奖球时狂点加速 → 赛马时摇一摇加油 → 揭晓（中奖者单独提示）
+const pid = new URLSearchParams(location.search).get('id') || localStorage.ld_pid;
+if (pid) localStorage.ld_pid = pid;
+const card = document.getElementById('card');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let me = null, round = { phase: 'idle' }, pending = 0, total = 0;
+
+function render() {
+  if (!me) return;
+  const head = `<div class="me"><img class="av" src="${me.avatar}"><div class="nm">${esc(me.name)}</div>${me.dept ? `<div class="dp">${esc(me.dept)}</div>` : ''}</div>`;
+  if (round.phase === 'running' && round.mode !== 'race') {
+    card.innerHTML = `<div class="fade"><div class="brand">${esc(round.prize.name)} 抽奖中</div><div class="big-btn" id="hit">加速<small>狂点让抽奖球转起来</small></div><div class="counter">你已助力 <b id="ct">${total}</b> 次</div></div>`;
+    bindHit('radial-gradient(circle,#fff,rgba(255,255,255,.6) 50%,transparent 70%)');
+  } else if (round.phase === 'running' && round.mode === 'race') {
+    card.innerHTML = `<div class="fade"><div class="brand">${esc(round.prize.name)} · 冲刺赛</div><div class="big-btn aqua" id="hit">摇一摇<small>为 ${esc(me.dept || '加油团')} 加油</small></div><div class="counter">摇不动就狂点 · 已加油 <b id="ct">${total}</b> 次</div></div>`;
+    bindHit('radial-gradient(circle,#fff,rgba(190,240,255,.7) 50%,transparent 70%)'); enableShake();
+  } else if (round.phase === 'revealed') {
+    const mine = (round.winners || []).some(w => w.id === me.id);
+    if (mine) {
+      card.innerHTML = `<div class="win-card fade"><div class="crown">CONGRATULATIONS</div><img class="av" src="${me.avatar}" style="width:150px;height:150px;border-radius:50%;object-fit:cover;border:4px solid #fff;box-shadow:0 0 60px rgba(255,255,255,.5)"><h2 class="gold-text">你中奖了</h2><div style="color:var(--text-2)">${esc(round.prize.name)}${round.prize.gift ? ' · ' + esc(round.prize.gift) : ''}</div></div>`;
+      navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 400]);
+    } else {
+      const names = (round.winners || []).slice(0, 6).map(w => esc(w.name)).join('、') + ((round.winners || []).length > 6 ? ' 等' : '');
+      card.innerHTML = `${head}<div class="status fade" style="flex-direction:column;gap:6px"><span>恭喜 <b style="color:#fff">${names}</b></span><span>获得 ${esc(round.prize.name)}，下一轮继续加油</span></div>`;
+    }
+  } else {
+    card.innerHTML = `${head}<div class="status"><i></i>已签到，留意大屏抽奖</div><a class="small" href="/checkin?mode=self">信息不对？重新填写</a>`;
+  }
+}
+function bindHit(emoji) {
+  const b = document.getElementById('hit');
+  const hit = e => {
+    e.preventDefault(); pending++; total++;
+    document.getElementById('ct').textContent = total;
+    b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 80);
+    navigator.vibrate && navigator.vibrate(12);
+    const t = (e.touches && e.touches[0]) || e; const f = document.createElement('div');
+    f.className = 'float'; f.style.background = emoji; f.style.left = (t.clientX - 11) + 'px'; f.style.top = (t.clientY - 20) + 'px';
+    document.body.appendChild(f); setTimeout(() => f.remove(), 1000);
+  };
+  b.addEventListener('touchstart', hit, { passive: false }); b.addEventListener('mousedown', hit);
+}
+// 摇一摇（iOS 需要用户点一次授权）
+let shakeOn = false, lastShake = 0;
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity || {}; const g = Math.abs(a.x || 0) + Math.abs(a.y || 0) + Math.abs(a.z || 0);
+  if (g > 32 && Date.now() - lastShake > 120) { lastShake = Date.now(); pending++; total++; const ct = document.getElementById('ct'); if (ct) ct.textContent = total; navigator.vibrate && navigator.vibrate(15); }
+}
+function enableShake() {
+  if (shakeOn) return;
+  const go = () => { window.addEventListener('devicemotion', onMotion); shakeOn = true; };
+  if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) {
+    document.getElementById('hit').addEventListener('click', () => DeviceMotionEvent.requestPermission().then(s => s === 'granted' && go()).catch(() => {}), { once: true });
+  } else go();
+}
+// 批量上报，减轻服务器压力
+setInterval(() => {
+  if (!pending || round.phase !== 'running') return;
+  const n = pending; pending = 0;
+  fetch('/api/cheer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, n }) }).catch(() => {});
+}, 400);
+
+fetch('/api/me/' + pid).then(r => r.ok ? r.json() : null).then(p => {
+  if (!p) return location.replace('/checkin');
+  me = p; render();
+  const es = new EventSource('/api/events?role=phone');
+  es.addEventListener('round', e => { const r = JSON.parse(e.data); const changed = r.phase !== round.phase || r.id !== round.id; round = r; if (changed) { total = 0; render(); } });
+});
+</script>
+</body></html>

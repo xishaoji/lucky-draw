@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>签到</title>
+<link rel="stylesheet" href="/glass.css"><link rel="stylesheet" href="/mobile.css">
+</head><body>
+<div class="aurora"><i></i><i></i><i></i><i></i></div>
+<div class="wrap">
+  <div class="card glass fade">
+    <div class="brand" id="brand">ANNUAL GALA</div>
+    <h1>签到</h1>
+    <p class="err" id="err"></p>
+    <label class="avatar-pick has" id="pick">
+      <img id="preview" alt="">
+      <span class="ph"><span id="pickTip">点击上传照片</span></span>
+      <input type="file" id="file" accept="image/*" hidden>
+    </label>
+    <div class="av-kinds" id="kinds">
+      <button data-k="animal" class="on">动物</button><button data-k="scene">风景</button><button data-k="name">名字</button><button data-k="again" class="ghost">换一个</button>
+    </div>
+    <p class="av-tip">不想传照片也可以，选一个自动生成的头像就行</p>
+    <input class="field" id="name" maxlength="20" placeholder="昵称 / 姓名">
+    <input class="field" id="dept" maxlength="20" placeholder="部门（摇一摇环节按部门加油）">
+    <button class="btn full" id="go">签到</button>
+  </div>
+</div>
+<script src="/avatars.js"></script>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('err')) document.getElementById('err').textContent = q.get('err');
+fetch('/api/state').then(r => r.json()).then(s => { document.getElementById('brand').textContent = s.title; document.title = s.title + ' · 签到'; if (s.settings && s.settings.rosterOnly) document.getElementById('name').placeholder = '真实姓名（需与员工名单一致）'; });
+let avatar = null, uploaded = false, kind = 'animal', genSvg = '';
+const $ = id => document.getElementById(id);
+function gen() {
+  if (uploaded) return;
+  genSvg = AutoAvatar.make(kind, $('name').value);
+  $('preview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(genSvg);
+  avatar = null;
+}
+function setKind(k) {
+  kind = k; uploaded = false; $('pickTip').textContent = '点击上传照片';
+  [...$('kinds').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  gen();
+}
+$('kinds').onclick = e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; if (k === 'again') { uploaded = false; gen(); } else setKind(k); };
+$('name').addEventListener('input', () => { if (kind === 'name' && !uploaded) gen(); });
+gen();
+$('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = () => {
+    const S = 360, c = document.createElement('canvas'); c.width = c.height = S;
+    const m = Math.min(img.width, img.height);
+    c.getContext('2d').drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S, S);
+    avatar = c.toDataURL('image/jpeg', 0.86); uploaded = true;
+    $('preview').src = avatar; $('pickTip').textContent = '点击更换照片';
+    [...$('kinds').children].forEach(b => b.classList.remove('on'));
+  };
+  img.src = URL.createObjectURL(f);
+};
+document.getElementById('go').onclick = async () => {
+  const name = document.getElementById('name').value.trim();
+  if (!name) return alert('请填写昵称');
+  if (!uploaded) { if (kind === 'name') genSvg = AutoAvatar.make('name', name); try { avatar = await AutoAvatar.toJpeg(genSvg); } catch (e) { avatar = null; } }
+  const btn = document.getElementById('go'); btn.disabled = true; btn.textContent = '提交中';
+  const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, avatar, dept: document.getElementById('dept').value }) });
+  const d = await r.json();
+  if (d.ok) location.href = '/done.html?id=' + d.id;
+  else { alert(d.error || '签到失败'); btn.disabled = false; btn.textContent = '签到'; }
+};
+</script>
+</body></html>

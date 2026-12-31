@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+# 年会签到抽奖 · 服务器部署（Ubuntu / Debian，systemd + 可选 Caddy 自动 https）
+#
+# 用法（在服务器上）：
+#   git clone <仓库地址> lucky-draw && cd lucky-draw
+#   sudo DOMAIN=draw.example.com bash deploy/setup.sh
+# 或者用打包好的 zip：
+#   sudo DOMAIN=draw.example.com bash setup.sh ./lucky-draw.zip
+#
+# 可选环境变量：
+#   DOMAIN   你的域名（已解析到这台服务器）；留空则只用 http://服务器IP:端口
+#   PORT     服务端口，默认 3210
+#   BIND_IP  Caddy 只监听某个 IP 时填写（一般不用）
+#
+# 再次运行即升级：会保留 /opt/lucky-draw 下的 data/ 和 config.json
+set -euo pipefail
+DOMAIN="${DOMAIN:-}"
+PORT="${PORT:-3210}"
+BIND_IP="${BIND_IP:-}"
+SRC="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+APP=/opt/lucky-draw
+CADDYFILE=/etc/caddy/Caddyfile
+
+[ "$(id -u)" = 0 ] || { echo "请用 sudo 运行"; exit 1; }
+
+echo "== 1/6 检查 Node.js"
+need_node=1
+if command -v node >/dev/null; then v=$(node -v | sed 's/v\([0-9]*\).*/\1/'); [ "$v" -ge 18 ] && need_node=0; fi
+if [ $need_node = 1 ]; then
+  apt-get update -qq && apt-get install -y -qq curl ca-certificates gnupg
+  curl -fsSL https://deb.nodesource.com/setup_lts.x | bash -
+  apt-get install -y -qq nodejs
+fi
+echo "   node $(node -v)"
+
+echo "== 2/6 复制程序到 $APP（保留已有 data/ 和 config.json）"
+tmp=$(mktemp -d)
+if [ -f "$SRC" ]; then
+  command -v unzip >/dev/null || apt-get install -y -qq unzip
+  unzip -q "$SRC" -d "$tmp/src"; SRCDIR=$(dirname "$(find "$tmp/src" -name server.js -maxdepth 3 | head -1)")
+else
+  SRCDIR="$SRC"
+fi
+[ -f "$SRCDIR/server.js" ] || { echo "在 $SRC 里找不到 server.js"; exit 1; }
+mkdir -p "$APP"
+[ -d "$APP/data" ] && mv "$APP/data" "$tmp/keep-data"
+[ -f "$APP/config.json" ] && mv "$APP/config.json" "$tmp/keep-config.json"
+find "$APP" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+(cd "$SRCDIR" && tar cf - --exclude=node_modules --exclude=data --exclude=.git --exclude=config.json .) | (cd "$APP" && tar xf -)
+[ -d "$tmp/keep-data" ] && mv "$tmp/keep-data" "$APP/data"
+[ -f "$tmp/keep-config.json" ] && mv "$tmp/keep-config.json" "$APP/config.json"
+rm -rf "$tmp"
+
+echo "== 3/6 安装依赖"
+cd "$APP" && npm install --omit=dev --no-audit --no-fund --silent
+
+echo "== 4/6 配置"
+if [ ! -f "$APP/config.json" ]; then
+  PASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 12 || true)
+  URL=""; [ -n "$DOMAIN" ] && command -v caddy >/dev/null && URL="https://$DOMAIN"
+  node -e '
+    const fs = require("fs"); const c = JSON.parse(fs.readFileSync("config.example.json", "utf8"));
+    c.adminPassword = process.argv[1]; c.port = +process.argv[2]; c.publicUrl = process.argv[3];
+    fs.writeFileSync("config.json", JSON.stringify(c, null, 2) + "\n");' "$PASS" "$PORT" "$URL"
+  NEWPASS=1
+fi
+PORT=$(node -e "console.log(require('$APP/config.json').port)")
+id luckydraw >/dev/null 2>&1 || useradd -r -s /usr/sbin/nologin luckydraw
+mkdir -p "$APP/data"; chown -R luckydraw:luckydraw "$APP"; chmod 600 "$APP/config.json"
+
+echo "== 5/6 systemd 服务"
+cat > /etc/systemd/system/lucky-draw.service <<UNIT
+[Unit]
+Description=Lucky draw
+After=network.target
+[Service]
+User=luckydraw
+WorkingDirectory=$APP
+ExecStart=$(command -v node) server.js
+Restart=always
+RestartSec=2
+Environment=NODE_ENV=production
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload; systemctl enable -q lucky-draw; systemctl restart lucky-draw
+sleep 2; curl -fsS "http://127.0.0.1:$PORT/api/state" >/dev/null && echo "   服务已启动（端口 $PORT）"
+
+echo "== 6/6 https（Caddy，可选）"
+if [ -z "$DOMAIN" ]; then
+  echo "   没有设置 DOMAIN，跳过。现在可以用 http://服务器IP:$PORT 访问（记得在防火墙/安全组放行 $PORT）。"
+  echo "   云服务器请把 $APP/config.json 里的 publicUrl 改成 http://公网IP:$PORT 再 sudo systemctl restart lucky-draw，否则大屏二维码是内网地址。"
+  echo "   微信 / 企业微信 / 飞书 / 钉钉授权签到需要 https 域名：设好域名后用 DOMAIN=你的域名 再运行一次。"
+elif ! command -v caddy >/dev/null; then
+  echo "   没有安装 Caddy，跳过。安装方法见 https://caddyserver.com/docs/install ，装好后再运行一次本脚本。"
+  echo "   或者用你自己的 Nginx 反向代理到 127.0.0.1:$PORT（注意关闭缓冲，SSE 实时推送需要）。"
+elif grep -q "^$DOMAIN" "$CADDYFILE" 2>/dev/null; then
+  echo "   Caddyfile 里已有 $DOMAIN，跳过"
+else
+  [ -f "$CADDYFILE" ] && cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
+  {
+    echo; echo "$DOMAIN {"
+    [ -n "$BIND_IP" ] && printf '\tbind %s\n' "$BIND_IP"
+    printf '\tencode gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$PORT"
+  } >> "$CADDYFILE"
+  caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null && systemctl reload caddy && echo "   Caddy 已重载，证书会自动申请（域名要先解析到本机，80/443 要放行）"
+fi
+
+BASE="http://服务器IP:$PORT"; [ -n "$DOMAIN" ] && command -v caddy >/dev/null && BASE="https://$DOMAIN"
+echo
+echo "完成 ✅"
+echo "  大屏： $BASE/screen.html"
+echo "  后台： $BASE/admin.html"
+echo "  签到： $BASE/checkin"
+[ "${NEWPASS:-0}" = 1 ] && echo "  后台口令：$PASS   （保存在 $APP/config.json，修改后 sudo systemctl restart lucky-draw）"
+echo "  日志：journalctl -u lucky-draw -f"

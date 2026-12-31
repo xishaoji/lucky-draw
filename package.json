@@ -1,0 +1,19 @@
+{
+  "name": "lucky-draw",
+  "version": "1.0.0",
+  "description": "年会签到抽奖：扫码签到 Logo 墙 + 3D 头像抽奖球 + 冲刺赛",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "private": true
+}

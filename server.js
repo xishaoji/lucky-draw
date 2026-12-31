@@ -1,0 +1,437 @@
+// 年会签到抽奖 — 服务端
+// 运行：node server.js   （配置见 config.example.json / 环境变量）
+'use strict';
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const QRCode = require('qrcode');
+const providers = require('./providers');
+
+// ---------- 配置 ----------
+const CONFIG_FILE = process.env.CONFIG || path.join(__dirname, 'config.json');
+const config = fs.existsSync(CONFIG_FILE) ? JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) : {};
+config.port = config.port || process.env.PORT || 3000;
+// 没配置 publicUrl 时，用本机局域网 IP，这样手机扫大屏二维码就能直接访问
+function lanIp() {
+  for (const list of Object.values(require('os').networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && !/^(169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(n.address)) return n.address;
+  return 'localhost';
+}
+config.publicUrl = (config.publicUrl || process.env.PUBLIC_URL || `http://${lanIp()}:${config.port}`).replace(/\/$/, '');
+config.adminPassword = config.adminPassword || process.env.ADMIN_PASSWORD || 'admin';
+config.title = config.title || '年会抽奖';
+
+const DATA_DIR = config.dataDir || path.join(__dirname, 'data');
+const AVATAR_DIR = path.join(DATA_DIR, 'avatars');
+fs.mkdirSync(AVATAR_DIR, { recursive: true });
+// 彩排用的测试照片（seed/avatars/mock-*.jpg）首次启动时拷到数据目录，彩排不依赖外网
+{ const SEED = path.join(__dirname, 'seed', 'avatars'); if (fs.existsSync(SEED)) for (const f of fs.readdirSync(SEED)) if (!fs.existsSync(path.join(AVATAR_DIR, f))) fs.copyFileSync(path.join(SEED, f), path.join(AVATAR_DIR, f)); }
+const DB_FILE = path.join(DATA_DIR, 'db.json');
+const MUSIC_DIR = path.join(DATA_DIR, 'music');
+fs.mkdirSync(MUSIC_DIR, { recursive: true });
+const BG_DIR = path.join(DATA_DIR, 'bg');
+fs.mkdirSync(BG_DIR, { recursive: true });
+
+// ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
+let db = { participants: [], prizes: [], winners: [], roster: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
+if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; }
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+    fs.renameSync(tmp, DB_FILE);
+  }, 100);
+}
+const id = () => crypto.randomBytes(8).toString('hex');
+
+// ---------- 实时推送（SSE） ----------
+// role: screen（大屏/后台，收全部）| phone（手机，只收阶段变化，不收签到流）
+const clients = new Set();
+function broadcast(type, payload, only) {
+  const msg = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const c of clients) if (!only || c.role === only) c.res.write(msg);
+}
+const toScreens = (t, p) => broadcast(t, p, 'screen');
+const publicP = p => ({ id: p.id, name: p.name, avatar: p.avatar, source: p.source, dept: p.dept || '', at: p.checkedInAt || 0, inRoster: !!p.rosterKey });
+
+// ---------- 签到入库 ----------
+async function saveAvatarFromUrl(url) {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(r.status);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const ext = (r.headers.get('content-type') || '').includes('png') ? 'png' : 'jpg';
+    const f = `${id()}.${ext}`;
+    fs.writeFileSync(path.join(AVATAR_DIR, f), buf);
+    return `/avatars/${f}`;
+  } catch (e) {
+    console.warn('头像下载失败，直接引用原图', url, e.message);
+    return url;
+  }
+}
+function saveAvatarFromDataUrl(dataUrl) {
+  const m = /^data:image\/(png|jpe?g|webp);base64,(.+)$/.exec(dataUrl || '');
+  if (!m) return null;
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 600 * 1024) return null;
+  const f = `${id()}.${m[1] === 'png' ? 'png' : m[1] === 'webp' ? 'webp' : 'jpg'}`;
+  fs.writeFileSync(path.join(AVATAR_DIR, f), buf);
+  return `/avatars/${f}`;
+}
+// key：同一人重复扫码只更新不重复（第三方用 openid/userid；自填用设备 cookie）
+function upsertParticipant({ key, name, avatar, source, dept, rosterKey }) {
+  let p = db.participants.find(x => x.key === key);
+  if (p) Object.assign(p, { name, avatar: avatar || p.avatar, dept: dept || p.dept }, rosterKey ? { rosterKey } : {});
+  else {
+    p = { id: id(), key, name, avatar, source, dept: dept || '', checkedInAt: Date.now() };
+    if (rosterKey) p.rosterKey = rosterKey;
+    db.participants.push(p);
+  }
+  save();
+  toScreens('checkin', { participant: publicP(p), count: db.participants.length });
+  return p;
+}
+
+// ---------- App ----------
+const app = express();
+app.use(express.json({ limit: '1mb' }));
+app.use('/avatars', express.static(AVATAR_DIR, { maxAge: '7d' }));
+app.use('/music', express.static(MUSIC_DIR, { maxAge: '1h' }));
+app.use('/bg', express.static(BG_DIR, { maxAge: '7d' }));
+app.use(express.static(path.join(__dirname, 'public')));
+
+function getCookie(req, name) {
+  const m = new RegExp('(?:^|; )' + name + '=([^;]*)').exec(req.headers.cookie || '');
+  return m ? decodeURIComponent(m[1]) : null;
+}
+function deviceId(req, res) {
+  let d = getCookie(req, 'ld_dev');
+  if (!d) { d = id(); res.setHeader('Set-Cookie', `ld_dev=${d}; Path=/; Max-Age=31536000; SameSite=Lax`); }
+  return d;
+}
+
+// 签到入口：按所在 App 自动选择接口，没有配置就落到自填
+app.get('/checkin', (req, res) => {
+  if (!db.settings.checkinOpen) return res.sendFile(path.join(__dirname, 'public', 'closed.html'));
+  const ua = req.headers['user-agent'] || '';
+  const force = req.query.mode;
+  const p = providers.pick(ua, config, force);
+  if (p) {
+    const state = id();
+    res.setHeader('Set-Cookie', `ld_state=${state}; Path=/; Max-Age=600; SameSite=Lax`);
+    return res.redirect(p.authorizeUrl(config, `${config.publicUrl}/auth/${p.name}/callback`, state));
+  }
+  deviceId(req, res);
+  res.sendFile(path.join(__dirname, 'public', 'checkin.html'));
+});
+
+// OAuth 回调（wechat / wecom / feishu / dingtalk）
+app.get('/auth/:provider/callback', async (req, res) => {
+  const p = providers.byName[req.params.provider];
+  if (!p || !p.enabled(config)) return res.status(404).send('未启用的接口');
+  const code = req.query.code || req.query.authCode;
+  if (!code) return res.redirect('/checkin?mode=self');
+  if (req.query.state && getCookie(req, 'ld_state') && req.query.state !== getCookie(req, 'ld_state'))
+    return res.status(400).send('state 校验失败，请重新扫码');
+  try {
+    const u = await p.fetchUser(config, code, `${config.publicUrl}/auth/${p.name}/callback`);
+    const avatar = (u.avatar ? await saveAvatarFromUrl(u.avatar) : null) || providers.initialsAvatar(u.name || '匿名');
+    const person = upsertParticipant({ key: `${p.name}:${u.uid}`, name: u.name || '匿名', avatar, source: p.name, dept: u.dept });
+    res.redirect(`/done.html?id=${person.id}`);
+  } catch (e) {
+    console.error(p.name, '授权失败', e);
+    res.redirect('/checkin?mode=self&err=' + encodeURIComponent('自动获取失败，请手动填写'));
+  }
+});
+
+// 自填签到
+app.post('/api/checkin', (req, res) => {
+  if (!db.settings.checkinOpen) return res.status(403).json({ error: '签到已关闭' });
+  const name = String(req.body.name || '').trim().slice(0, 20);
+  if (!name) return res.status(400).json({ error: '请填写昵称' });
+  let dept = String(req.body.dept || '').trim().slice(0, 20), rosterKey;
+  const key = `self:${deviceId(req, res)}`;
+  // 名单模式：只允许名单上的名字签到，每个名字只能签一次（同一台手机重复提交只更新）
+  if (db.settings.rosterOnly && db.roster.length) {
+    let m = db.roster.filter(r => r.name === name);
+    if (!m.length) return res.status(403).json({ error: `名单里没有「${name}」，请填写真实姓名，或找工作人员` });
+    if (m.length > 1) { const md = m.filter(r => r.dept && r.dept === dept); if (md.length !== 1) return res.status(400).json({ error: `有同名同事，请在部门里填写你的部门（${m.map(r => r.dept || '未填').join(' / ')}）` }); m = md; }
+    rosterKey = m[0].name + '|' + (m[0].dept || '');
+    const taken = db.participants.find(x => x.rosterKey === rosterKey && x.key !== key);
+    if (taken) return res.status(409).json({ error: `「${name}」已经签到过了，如有问题请找工作人员` });
+    if (m[0].dept) dept = m[0].dept;
+  }
+  const avatar = saveAvatarFromDataUrl(req.body.avatar) || providers.initialsAvatar(name);
+  const p = upsertParticipant({ key, name, avatar, source: 'self', dept, rosterKey });
+  res.json({ ok: true, id: p.id });
+});
+
+app.get('/api/me/:id', (req, res) => {
+  const p = db.participants.find(x => x.id === req.params.id);
+  p ? res.json(publicP(p)) : res.status(404).json({});
+});
+
+// 大屏数据
+app.get('/api/state', (req, res) => {
+  res.json({
+    title: (db.settings.title || '').trim() || config.title,
+    participants: db.participants.map(publicP),
+    prizes: db.prizes,
+    winners: db.winners,
+    settings: db.settings,
+    round: roundPublic(),
+    checkinUrl: `${config.publicUrl}/checkin`,
+    screen: screenState,
+    providers: providers.list.map(p => ({ name: p.name, label: p.label, enabled: p.enabled(config) })),
+  });
+});
+app.get('/api/qr.svg', async (req, res) => {
+  res.type('image/svg+xml').send(await QRCode.toString(`${config.publicUrl}/checkin`, { type: 'svg', margin: 1 }));
+});
+app.get('/api/events', (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.write('retry: 3000\n\n');
+  const c = { res, role: req.query.role === 'phone' ? 'phone' : 'screen' };
+  clients.add(c);
+  if (c.role === 'phone') res.write(`event: round\ndata: ${JSON.stringify(roundPublic())}\n\n`);
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  req.on('close', () => { clearInterval(ping); clients.delete(c); });
+});
+
+// ---------- 管理接口（简单口令） ----------
+function admin(req, res, next) {
+  if ((req.headers['x-admin'] || req.query.key) === config.adminPassword) return next();
+  res.status(401).json({ error: '口令错误' });
+}
+function eligible() {
+  const won = new Set(db.winners.map(w => w.participantId));
+  return db.participants.filter(p => db.settings.allowRepeatWin || !won.has(p.id));
+}
+
+// ---------- 抽奖轮次 ----------
+// start：服务端立刻用 crypto 决定结果（只回给带口令的大屏），手机进入互动；
+// reveal：大屏演出结束后公布，手机端同步显示（中奖者手机单独提示）
+let round = null; // { id, prizeId, mode, phase: running|revealed, winners:[pid], finalists:[pid] }
+function roundPublic() {
+  if (!round) return { phase: 'idle' };
+  const prize = db.prizes.find(x => x.id === round.prizeId) || {};
+  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: { name: prize.name, gift: prize.gift } };
+  if (round.phase === 'revealed') r.winners = round.winners.map(id => publicP(db.participants.find(p => p.id === id) || {}));
+  return r;
+}
+app.post('/api/round/start', admin, (req, res) => {
+  // 上一轮没揭晓（大屏刷新等）直接作废，结果只在揭晓时入库
+  const prize = db.prizes.find(x => x.id === req.body.prizeId);
+  if (!prize) return res.status(400).json({ error: '请选择奖项' });
+  const left = prize.count - db.winners.filter(w => w.prizeId === prize.id).length;
+  const mode = prize.mode === 'race' ? 'race' : 'sphere';
+  const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, mode === "race" ? 3 : 10);
+  if (n <= 0) return res.status(400).json({ error: '该奖项已抽完' });
+  const pool = eligible();
+  if (pool.length < n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人）` });
+  const picked = [];
+  for (let i = 0; i < n; i++) picked.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
+  // 赛马：中奖者 + 随机陪跑凑满 8 道（陪跑只是演出）
+  const fillers = [];
+  if (mode === 'race') while (fillers.length < 8 - n && pool.length) fillers.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
+  round = { id: id(), prizeId: prize.id, mode, phase: 'running', winners: picked.map(p => p.id), finalists: [...picked, ...fillers].map(p => p.id) };
+  cheer.feed = 0; cheer.depts = {};
+  broadcast('round', roundPublic());
+  res.json({ round: { ...roundPublic(), winners: picked.map(publicP), finalists: [...picked, ...fillers].map(publicP).sort(() => Math.random() - .5) } });
+});
+app.post('/api/round/reveal', admin, (req, res) => {
+  if (!round || round.phase !== 'running') return res.status(400).json({ error: '没有进行中的抽奖' });
+  const at = Date.now();
+  db.winners.push(...round.winners.map(pid => ({ id: id(), prizeId: round.prizeId, participantId: pid, at })));
+  round.phase = 'revealed'; save();
+  broadcast('round', roundPublic());
+  res.json(roundPublic());
+});
+app.post('/api/round/cancel', admin, (req, res) => { round = null; broadcast('round', roundPublic()); res.json({ ok: true }); });
+app.post('/api/round/idle', admin, (req, res) => { if (round && round.phase === 'revealed') round = null; broadcast('round', roundPublic()); res.json({ ok: true }); });
+// 后台遥控大屏（start/stop/reveal-logo/stage）
+app.post('/api/control', admin, (req, res) => { toScreens('control', req.body); res.json({ ok: true }); });
+
+// ---------- 手机互动：狂点加速 / 摇一摇 ----------
+const cheer = { feed: 0, depts: {} };
+app.post('/api/cheer', (req, res) => {
+  if (!round || round.phase !== 'running') return res.json({ ok: false });
+  const n = Math.max(0, Math.min(Number(req.body.n) || 1, 40));
+  const p = db.participants.find(x => x.id === req.body.pid);
+  if (round.mode !== 'race') cheer.feed += n;
+  else { const d = (p && p.dept) || '加油团'; cheer.depts[d] = (cheer.depts[d] || 0) + n; }
+  res.json({ ok: true });
+});
+setInterval(() => {
+  if (cheer.feed || Object.keys(cheer.depts).length) {
+    toScreens('cheer', { feed: cheer.feed, depts: cheer.depts });
+    cheer.feed = 0; cheer.depts = {};
+  }
+}, 250);
+
+// 背景音乐：上传自定义 MP3（idle 待机 / draw 抽奖中 / win 揭晓），空 body 表示恢复内置
+const MUSIC_SLOTS = ['idle', 'draw', 'win'];
+app.post('/api/music/:slot', admin, express.raw({ type: () => true, limit: '15mb' }), (req, res) => {
+  const slot = req.params.slot; if (!MUSIC_SLOTS.includes(slot)) return res.status(400).json({ error: '未知类型' });
+  const m = db.settings.music; m.files = m.files || {};
+  for (const f of fs.readdirSync(MUSIC_DIR)) if (f.startsWith(slot + '-')) fs.unlinkSync(path.join(MUSIC_DIR, f));
+  if (!req.body || !req.body.length) { delete m.files[slot]; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
+  const ext = /ogg/.test(req.headers['content-type'] || '') ? 'ogg' : /wav/.test(req.headers['content-type'] || '') ? 'wav' : /m4a|mp4|aac/.test(req.headers['content-type'] || '') ? 'm4a' : 'mp3';
+  const f = `${slot}-${id()}.${ext}`; fs.writeFileSync(path.join(MUSIC_DIR, f), req.body);
+  m.files[slot] = `/music/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: m.files[slot] });
+});
+
+// 大屏自定义背景图：空 body 表示恢复内置背景
+app.post('/api/bg', admin, express.raw({ type: () => true, limit: '12mb' }), (req, res) => {
+  for (const f of fs.readdirSync(BG_DIR)) fs.rmSync(path.join(BG_DIR, f), { force: true });
+  if (!req.body || !req.body.length) { db.settings.bgImage = ''; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
+  const ct = req.headers['content-type'] || '';
+  if (!/image\/(jpe?g|png|webp)/.test(ct)) return res.status(400).json({ error: '只支持 JPG / PNG / WebP' });
+  const f = `bg-${id()}.${/png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg'}`; fs.writeFileSync(path.join(BG_DIR, f), req.body);
+  db.settings.bgImage = `/bg/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: db.settings.bgImage });
+});
+// 大屏当前画面（大屏上报，后台遥控据此高亮）
+let screenState = { scene: 'mosaic', revealed: false };
+app.post('/api/screen-state', admin, (req, res) => {
+  screenState = { scene: String(req.body.scene || 'mosaic'), revealed: !!req.body.revealed, at: Date.now() };
+  broadcast('screen', screenState, 'screen'); res.json({ ok: true });
+});
+
+// Logo 图片上传（拼图开场用）
+app.post('/api/logo', admin, (req, res) => {
+  if (!req.body.image) { db.settings.logoImage = ''; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
+  const f = saveAvatarFromDataUrl(req.body.image);
+  if (!f) return res.status(400).json({ error: '图片格式不对或超过 600KB' });
+  db.settings.logoImage = f; save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+
+// 撤销某个中奖（人不在场等），可重抽
+app.delete('/api/winners/:id', admin, (req, res) => {
+  db.winners = db.winners.filter(w => w.id !== req.params.id); save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.post('/api/prizes', admin, (req, res) => {
+  const { name, count, gift, mode, perDraw } = req.body;
+  if (!name || !(count > 0)) return res.status(400).json({ error: '奖项名和名额必填' });
+  db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.max(0, Number(perDraw) || 0), mode: mode === 'race' ? 'race' : 'sphere' });
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.put('/api/prizes/:id', admin, (req, res) => {
+  const p = db.prizes.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
+  ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : req.body[k]));
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.delete('/api/prizes/:id', admin, (req, res) => {
+  db.prizes = db.prizes.filter(x => x.id !== req.params.id);
+  db.winners = db.winners.filter(w => w.prizeId !== req.params.id);
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.post('/api/prizes/reorder', admin, (req, res) => {
+  const order = req.body.ids || [];
+  db.prizes.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.delete('/api/participants/:id', admin, (req, res) => {
+  db.participants = db.participants.filter(x => x.id !== req.params.id);
+  db.winners = db.winners.filter(w => w.participantId !== req.params.id);
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.put('/api/settings', admin, (req, res) => {
+  if (req.body.music) req.body.music = Object.assign({}, db.settings.music, req.body.music, { files: db.settings.music.files || {} });
+  Object.assign(db.settings, req.body); save(); toScreens('refresh', {}); res.json(db.settings);
+});
+// 批量导入（兜底：Excel 另存 CSV：姓名,部门,头像URL）
+app.post('/api/import', admin, async (req, res) => {
+  const rows = String(req.body.csv || '').split(/\r?\n/).map(l => l.split(',').map(s => s.trim())).filter(r => r[0]);
+  let n = 0;
+  for (const [name, dept, url] of rows) {
+    if (name === '姓名') continue;
+    const avatar = url ? await saveAvatarFromUrl(url) : providers.initialsAvatar(name);
+    // 名单里有这个人就记上 rosterKey：名单进度算已签到，本人再扫码会提示已签到
+    const r = db.roster.find(x => x.name === name && (!dept || x.dept === dept)) ;
+    const rosterKey = r ? r.name + '|' + (r.dept || '') : undefined;
+    if (rosterKey && db.participants.some(x => x.rosterKey === rosterKey)) continue;
+    upsertParticipant({ key: `import:${name}:${dept || ''}`, name, avatar, source: 'import', dept, rosterKey }); n++;
+  }
+  save(); toScreens('refresh', {}); res.json({ ok: true, imported: n });
+});
+// 测试数据
+app.post('/api/mock', admin, (req, res) => {
+  const n = Math.min(Number(req.body.n) || 120, 2000);
+  const sur = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜';
+  const giv = '伟芳娜敏静丽强磊军洋勇艳杰娟涛明超秀霞平刚桂英华玉兰萍红';
+  for (let i = 0; i < n; i++) {
+    const name = sur[crypto.randomInt(sur.length)] + giv[crypto.randomInt(giv.length)] + (crypto.randomInt(2) ? giv[crypto.randomInt(giv.length)] : '');
+    const depts = ['技术部', '市场部', '销售部', '产品部', '行政部'];
+    db.participants.push({ id: id(), key: `mock:${id()}`, name, dept: depts[crypto.randomInt(depts.length)], avatar: req.body.photo ? (fs.existsSync(path.join(AVATAR_DIR, `mock-${(i % 70) + 1}.jpg`)) ? `/avatars/mock-${(i % 70) + 1}.jpg` : `https://i.pravatar.cc/200?img=${(i % 70) + 1}`) : providers.initialsAvatar(name, i), source: 'mock', checkedInAt: Date.now() - crypto.randomInt(45 * 60000) });
+  }
+  save(); toScreens('refresh', {}); res.json({ ok: true, count: db.participants.length });
+});
+app.post('/api/reset', admin, (req, res) => {
+  const what = req.body.what;
+  if (what === 'winners' || what === 'all') db.winners = [];
+  if (what === 'all') {
+    db.participants = [];
+    for (const f of fs.readdirSync(AVATAR_DIR)) if (!f.startsWith('mock-') && db.settings.logoImage !== `/avatars/${f}`) fs.rmSync(path.join(AVATAR_DIR, f), { force: true });
+  }
+  if (what === 'mock') { db.participants = db.participants.filter(p => p.source !== 'mock'); const ids = new Set(db.participants.map(p => p.id)); db.winners = db.winners.filter(w => ids.has(w.participantId)); }
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+// 员工名单（白名单）
+const rosterView = () => { const done = new Set(db.participants.map(p => p.rosterKey).filter(Boolean)); return db.roster.map(r => ({ ...r, checked: done.has(r.name + '|' + (r.dept || '')) })); };
+app.get('/api/roster', admin, (req, res) => res.json({ enabled: db.settings.rosterOnly, roster: rosterView() }));
+app.post('/api/roster', admin, (req, res) => {
+  const seen = new Set(), list = [];
+  for (const line of String(req.body.text || '').split(/\r?\n/)) {
+    const [name, dept = ''] = line.split(/[,，\t]/).map(s => s.trim());
+    if (!name || name === '姓名') continue;
+    const k = name + '|' + dept.slice(0, 20); if (seen.has(k)) continue; seen.add(k);
+    list.push({ name: name.slice(0, 20), dept: dept.slice(0, 20) });
+  }
+  if (!list.length) return res.status(400).json({ error: '没有识别到名字，每行一个：姓名,部门' });
+  db.roster = list; db.settings.rosterOnly = true;
+  const r = linkRoster(); save(); toScreens('refresh', {}); res.json({ ok: true, count: list.length, ...r });
+});
+// 导入名单后，把已经签到的人和名单对上号：同名唯一直接对上；同名多个时按部门对；对不上的算“名单外”
+function linkRoster() {
+  const keys = new Set(db.roster.map(r => r.name + '|' + (r.dept || ''))), used = new Set();
+  const ps = [...db.participants].sort((a, b) => (a.checkedInAt || 0) - (b.checkedInAt || 0));
+  for (const p of ps) { if (p.rosterKey && keys.has(p.rosterKey) && !used.has(p.rosterKey)) used.add(p.rosterKey); else delete p.rosterKey; }
+  for (const p of ps) {
+    if (p.rosterKey) continue;
+    let m = db.roster.filter(r => r.name === p.name);
+    if (m.length > 1) m = m.filter(r => r.dept && r.dept === p.dept);
+    const k = m.length === 1 ? m[0].name + '|' + (m[0].dept || '') : null;
+    if (k && !used.has(k)) { p.rosterKey = k; used.add(k); if (m[0].dept && !p.dept) p.dept = m[0].dept; }
+  }
+  return { linked: used.size, outside: db.participants.filter(p => !p.rosterKey).length };
+}
+// 移出名单外的已签到者（已中奖的保留，避免误删中奖记录）
+app.post('/api/roster/prune', admin, (req, res) => {
+  const won = new Set(db.winners.map(w => w.participantId));
+  const out = db.participants.filter(p => !p.rosterKey);
+  const keep = out.filter(p => won.has(p.id)).length;
+  db.participants = db.participants.filter(p => p.rosterKey || won.has(p.id));
+  save(); toScreens('refresh', {}); res.json({ ok: true, removed: out.length - keep, keptWinners: keep });
+});
+app.delete('/api/roster', admin, (req, res) => { db.roster = []; db.settings.rosterOnly = false; save(); toScreens('refresh', {}); res.json({ ok: true }); });
+
+app.get('/api/export.csv', admin, (req, res) => {
+  const pm = Object.fromEntries(db.participants.map(p => [p.id, p]));
+  const prm = Object.fromEntries(db.prizes.map(p => [p.id, p]));
+  const lines = ['奖项,奖品,姓名,部门,来源,时间'];
+  for (const w of db.winners) {
+    const p = pm[w.participantId] || {}, z = prm[w.prizeId] || {};
+    lines.push([z.name, z.gift, p.name, p.dept, p.source, new Date(w.at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })].map(s => `"${String(s || '').replace(/"/g, '""')}"`).join(','));
+  }
+  res.type('text/csv').setHeader('Content-Disposition', 'attachment; filename="winners.csv"');
+  res.send('\ufeff' + lines.join('\n'));
+});
+
+app.listen(config.port, () => {
+  console.log(`抽奖服务已启动 ${config.publicUrl}`);
+  console.log(`  大屏：${config.publicUrl}/screen.html   后台：${config.publicUrl}/admin.html   签到：${config.publicUrl}/checkin`);
+  console.log(`  本机大屏也可以直接打开 http://localhost:${config.port}/screen.html`);
+  if (config.adminPassword === 'admin') console.log('  ⚠ 后台口令还是默认的 admin，请在 config.json 里修改');
+  console.log('  已启用接口：', ['self', ...providers.list.filter(p => p.enabled(config)).map(p => p.name)].join(', '));
+});

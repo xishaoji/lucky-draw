@@ -1,0 +1,52 @@
+/* 共享视觉：流光背景 + 毛玻璃 */
+:root{
+  --glass-bg:rgba(255,255,255,.10);
+  --glass-bg-strong:rgba(255,255,255,.16);
+  --glass-border:rgba(255,255,255,.22);
+  --glass-hi:rgba(255,255,255,.45);
+  --text:#fff;--text-2:rgba(255,255,255,.68);--text-3:rgba(255,255,255,.42);
+  --gold:#ffffff;--gold-2:#dfe6f5;--rose:#ff6b8b;--aqua:#5ee7df;--violet:#8b7bff;
+  --radius:22px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;font-family:var(--font);color:var(--text);-webkit-font-smoothing:antialiased}
+
+/* 流光背景：几团大色块慢慢漂移 + 颗粒 */
+.aurora{position:fixed;inset:0;overflow:hidden;background:#07060f;z-index:0}
+.aurora i{position:absolute;border-radius:50%;filter:blur(90px);opacity:.55;mix-blend-mode:screen;animation:drift 26s ease-in-out infinite alternate}
+.aurora i:nth-child(1){width:60vmax;height:60vmax;left:-15vmax;top:-20vmax;background:radial-gradient(circle,#6a3cff,transparent 65%)}
+.aurora i:nth-child(2){width:55vmax;height:55vmax;right:-18vmax;top:-10vmax;background:radial-gradient(circle,#ff4f8b,transparent 65%);animation-duration:32s;animation-delay:-8s}
+.aurora i:nth-child(3){width:50vmax;height:50vmax;left:20vmax;bottom:-25vmax;background:radial-gradient(circle,#00c2c7,transparent 65%);animation-duration:38s;animation-delay:-16s}
+.aurora i:nth-child(4){width:35vmax;height:35vmax;right:10vmax;bottom:-10vmax;background:radial-gradient(circle,#ffb347,transparent 65%);opacity:.35;animation-duration:30s;animation-delay:-4s}
+.aurora::after{content:"";position:absolute;inset:0;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+@keyframes drift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(8vmax,6vmax) scale(1.15)}100%{transform:translate(-6vmax,10vmax) scale(.95)}}
+
+/* 毛玻璃卡片 */
+.glass{position:relative;background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.05));
+  border:1px solid var(--glass-border);border-radius:var(--radius);
+  backdrop-filter:blur(28px) saturate(170%);-webkit-backdrop-filter:blur(28px) saturate(170%);
+  box-shadow:0 20px 60px rgba(0,0,0,.35),inset 0 1px 0 var(--glass-hi),inset 0 -1px 0 rgba(255,255,255,.06)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  background:linear-gradient(115deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,0) 35%)}
+.pill{border-radius:999px}
+
+.btn{appearance:none;cursor:pointer;font:inherit;color:#fff;font-weight:600;letter-spacing:.08em;
+  padding:.8em 2.2em;border-radius:999px;border:1px solid rgba(255,255,255,.45);
+  background:linear-gradient(135deg,rgba(255,255,255,.32),rgba(255,255,255,.12));
+  backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+  box-shadow:0 10px 30px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(255,255,255,.1);transition:transform .15s,box-shadow .2s,background .2s}
+.btn:hover{background:linear-gradient(135deg,rgba(255,255,255,.4),rgba(255,255,255,.18))}
+.btn:active{transform:scale(.96)}
+.btn.ghost{background:rgba(255,255,255,.08);border-color:var(--glass-border);box-shadow:none}
+.btn.rose{background:rgba(255,255,255,.9);color:#14121f;box-shadow:0 0 0 6px rgba(255,255,255,.15),0 0 40px rgba(255,255,255,.35);animation:breathe 1.4s ease-in-out infinite}
+@keyframes breathe{50%{box-shadow:0 0 0 12px rgba(255,255,255,.06),0 0 60px rgba(255,255,255,.5)}}
+.btn:disabled{opacity:.5;pointer-events:none}
+
+.field{width:100%;font:inherit;font-size:16px;color:var(--text);padding:14px 16px;border-radius:14px;outline:0;
+  background:rgba(255,255,255,.08);border:1px solid var(--glass-border);transition:border-color .2s,background .2s}
+.field::placeholder{color:var(--text-3)}
+.field:focus{border-color:rgba(255,255,255,.7);background:rgba(255,255,255,.12)}
+select.field option{color:#222}
+
+.gold-text{background:linear-gradient(180deg,#ffffff,#eef2fb 50%,#b9c4dc);-webkit-background-clip:text;background-clip:text;color:transparent}
