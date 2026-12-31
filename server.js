@@ -200,7 +200,8 @@ app.get('/api/qr.svg', async (req, res) => {
 app.get('/api/events', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.write('retry: 3000\n\n');
-  const c = { res, role: req.query.role === 'phone' ? 'phone' : 'screen' };
+  // big=1：真正的大屏页（后台预览窗不算），用来判断大屏是否打开
+  const c = { res, role: req.query.role === 'phone' ? 'phone' : 'screen', big: req.query.big === '1' };
   clients.add(c);
   if (c.role === 'phone') res.write(`event: round\ndata: ${JSON.stringify(roundPublic())}\n\n`);
   const ping = setInterval(() => res.write(': ping\n\n'), 25000);
@@ -259,7 +260,12 @@ app.post('/api/round/reveal', admin, (req, res) => {
 app.post('/api/round/cancel', admin, (req, res) => { round = null; broadcast('round', roundPublic()); res.json({ ok: true }); });
 app.post('/api/round/idle', admin, (req, res) => { if (round && round.phase === 'revealed') round = null; broadcast('round', roundPublic()); res.json({ ok: true }); });
 // 后台遥控大屏（start/stop/reveal-logo/stage）
-app.post('/api/control', admin, (req, res) => { toScreens('control', req.body); res.json({ ok: true }); });
+const bigScreens = () => [...clients].filter(c => c.big).length;
+app.post('/api/control', admin, (req, res) => {
+  const screens = bigScreens();
+  if (!screens) return res.status(409).json({ error: '大屏未打开，请先在电脑上打开大屏页面', screens: 0 });
+  toScreens('control', req.body); res.json({ ok: true, screens });
+});
 
 // ---------- 手机互动：狂点加速 / 摇一摇 ----------
 const cheer = { feed: 0, depts: {} };
@@ -364,14 +370,7 @@ app.post('/api/import', admin, async (req, res) => {
 });
 // 测试数据
 app.post('/api/mock', admin, (req, res) => {
-  const n = Math.min(Number(req.body.n) || 120, 2000);
-  const sur = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜';
-  const giv = '伟芳娜敏静丽强磊军洋勇艳杰娟涛明超秀霞平刚桂英华玉兰萍红';
-  for (let i = 0; i < n; i++) {
-    const name = sur[crypto.randomInt(sur.length)] + giv[crypto.randomInt(giv.length)] + (crypto.randomInt(2) ? giv[crypto.randomInt(giv.length)] : '');
-    const depts = ['技术部', '市场部', '销售部', '产品部', '行政部'];
-    db.participants.push({ id: id(), key: `mock:${id()}`, name, dept: depts[crypto.randomInt(depts.length)], avatar: req.body.photo ? (fs.existsSync(path.join(AVATAR_DIR, `mock-${(i % 70) + 1}.jpg`)) ? `/avatars/mock-${(i % 70) + 1}.jpg` : `https://i.pravatar.cc/200?img=${(i % 70) + 1}`) : providers.initialsAvatar(name, i), source: 'mock', checkedInAt: Date.now() - crypto.randomInt(45 * 60000) });
-  }
+  makeMock(Math.min(Number(req.body.n) || 120, 2000), !!req.body.photo);
   save(); toScreens('refresh', {}); res.json({ ok: true, count: db.participants.length });
 });
 app.post('/api/reset', admin, (req, res) => {
@@ -383,6 +382,44 @@ app.post('/api/reset', admin, (req, res) => {
   }
   if (what === 'mock') { db.participants = db.participants.filter(p => p.source !== 'mock'); const ids = new Set(db.participants.map(p => p.id)); db.winners = db.winners.filter(w => ids.has(w.participantId)); }
   save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+// 一键彩排：清掉上次测试数据和全部中奖，生成 50 个测试签到，换成彩排奖项
+const REHEARSAL_PRIZES = [
+  { name: '三等奖', gift: 'iWatch 一台', count: 30, mode: 'sphere' },
+  { name: '二等奖', gift: '创维 75 寸电视一台', count: 8, mode: 'sphere' },
+  { name: '一等奖', gift: '最新 iPhone 手机一部', count: 6, mode: 'sphere' },
+  { name: '特等奖', gift: '现金 1 万元', count: 1, mode: 'sphere' },
+  { name: '总裁奖', gift: '现金 88888 元', count: 1, mode: 'race' },
+];
+function makeMock(n, photo) {
+  const sur = '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜';
+  const giv = '伟芳娜敏静丽强磊军洋勇艳杰娟涛明超秀霞平刚桂英华玉兰萍红';
+  const depts = ['技术部', '市场部', '销售部', '产品部', '行政部'];
+  for (let i = 0; i < n; i++) {
+    const name = sur[crypto.randomInt(sur.length)] + giv[crypto.randomInt(giv.length)] + (crypto.randomInt(2) ? giv[crypto.randomInt(giv.length)] : '');
+    db.participants.push({ id: id(), key: `mock:${id()}`, name, dept: depts[crypto.randomInt(depts.length)], avatar: photo ? (fs.existsSync(path.join(AVATAR_DIR, `mock-${(i % 70) + 1}.jpg`)) ? `/avatars/mock-${(i % 70) + 1}.jpg` : `https://i.pravatar.cc/200?img=${(i % 70) + 1}`) : providers.initialsAvatar(name, i), source: 'mock', checkedInAt: Date.now() - crypto.randomInt(45 * 60000) });
+  }
+}
+function backToWall() { round = null; db.settings.stage = 'mosaic'; broadcast('round', roundPublic()); toScreens('control', { action: 'mosaic' }); toScreens('control', { action: 'unreveal' }); }
+app.post('/api/oneclick/rehearsal', admin, (req, res) => {
+  db.participants = db.participants.filter(p => p.source !== 'mock');
+  db.winners = [];
+  makeMock(50, true);
+  // 每次抽：抽奖球最多 10 人一轮（30 个就是 3 轮），冲刺赛 1 人
+  db.prizes = REHEARSAL_PRIZES.map(z => ({ id: id(), ...z, perDraw: Math.min(z.count, z.mode === 'race' ? 3 : 10) }));
+  db.settings.checkinOpen = true;
+  backToWall(); save(); toScreens('refresh', {});
+  res.json({ ok: true, participants: db.participants.length, prizes: db.prizes.length });
+});
+// 一键年会：清空彩排留下的所有签到和中奖（有真实签到或中奖时先自动归档备份），奖项、主题、Logo、音乐、员工名单保留
+app.post('/api/oneclick/live', admin, (req, res) => {
+  const real = db.participants.some(p => p.source !== 'mock');
+  const a = real ? buildArchive() : null;
+  db.winners = []; db.participants = [];
+  for (const f of fs.readdirSync(AVATAR_DIR)) if (!f.startsWith('mock-') && db.settings.logoImage !== `/avatars/${f}`) fs.rmSync(path.join(AVATAR_DIR, f), { force: true });
+  db.settings.checkinOpen = true;
+  backToWall(); save(); toScreens('refresh', {});
+  res.json({ ok: true, archive: a });
 });
 // 员工名单（白名单）
 const rosterView = () => { const done = new Set(db.participants.map(p => p.rosterKey).filter(Boolean)); return db.roster.map(r => ({ ...r, checked: done.has(r.name + '|' + (r.dept || '')) })); };

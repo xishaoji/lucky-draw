@@ -143,6 +143,17 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 /* 开关 */
 .setting{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
 .setting:last-child{border-bottom:0}
+.oneclick{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.bigbtn{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 20px;border-radius:14px;border:1px solid var(--line-2);background:var(--panel-2);cursor:pointer;text-align:left;color:inherit;font:inherit;transition:background .15s,border-color .15s,transform .1s}
+.bigbtn:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.22)}
+.bigbtn:active{transform:scale(.99)}
+.bigbtn b{font-size:18px;font-weight:600}
+.bigbtn span{font-size:12px;color:var(--text-3)}
+.bigbtn.live{background:#fff;color:#0a0a0c;border-color:#fff}
+.bigbtn.live:hover{background:#e9e9ee}
+.bigbtn.live span{color:#55555e}
+.bigbtn[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:20;padding:10px 12px;border-radius:10px;background:#1c1c22;color:#e9e9ee;border:1px solid rgba(255,255,255,.14);font-size:12px;line-height:1.6;font-weight:400;white-space:pre-line;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none}
+@media (max-width:640px){.oneclick{grid-template-columns:1fr}}
 .setting .t{font-weight:500}
 .setting .s{color:var(--text-3);font-size:12px;margin-top:3px}
 .switch{position:relative;width:38px;height:22px;flex:none}
@@ -305,6 +316,13 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
 
   <!-- 设置 -->
   <section class="view" id="v-settings">
+    <div class="card" style="margin-bottom:16px;overflow:visible;z-index:5">
+      <h3>一键切换 <span class="hint">鼠标放到按钮上看说明</span></h3>
+      <div class="oneclick">
+        <button class="bigbtn" onclick="oneRehearsal()" data-tip="清掉上次的测试签到和全部中奖记录，生成 50 个带照片的测试签到，奖项换成彩排用的 5 个：三等奖 30（iWatch）、二等奖 8（创维 75 寸电视）、一等奖 6（iPhone）、特等奖 1（现金 1 万元）、总裁奖 1（现金 88888 元，冲刺模式）。抽奖球每轮最多 10 人，30 个分 3 轮。真实签到保留，大屏回到签到墙。"><b>一键彩排</b><span>50 个测试签到 + 彩排奖项</span></button>
+        <button class="bigbtn live" onclick="oneLive()" data-tip="彩排结束、正式开场前点：清空所有签到（测试和彩排时同事的扫码）和所有中奖记录，大屏回到签到墙、重新开放签到。奖项、主题、Logo、音乐、员工名单都保留。如有真实签到，会先自动归档备份。"><b>一键年会</b><span>清空彩排数据，准备正式开场</span></button>
+      </div>
+    </div>
     <div class="grid g2e">
       <div class="card">
         <h3>抽奖规则</h3>
@@ -495,7 +513,19 @@ function mainAct() {
   if (ROUND.phase === 'idle' && sc === 'mosaic') return ctl(SCR.revealed ? 'sphere' : 'logo');
   ctl('primary');
 }
-const ctl = action => (action === 'logo' && S && !S.participants.length) ? toast('至少一人签到才能揭幕') : api('/api/control', 'POST', { action, prizeId: $('dPrize').value, n: +$('dN').value }).then(() => { const m = { mosaic: '已切到签到墙', sphere: '已切到抽奖', logo: '揭幕！' }[action]; if (m) toast(m); });
+const ctl = action => (action === 'logo' && S && !S.participants.length) ? toast('至少一人签到才能揭幕') : api('/api/control', 'POST', { action, prizeId: $('dPrize').value, n: +$('dN').value }).then(() => { const m = { mosaic: '已切到签到墙', sphere: '已切到抽奖', logo: '揭幕！' }[action]; if (m) toast(m); }).catch(() => {});
+// 一键彩排 / 一键年会
+async function oneRehearsal() {
+  const mk = S.participants.filter(p => p.source === 'mock').length;
+  if (!await ask({ title: '一键彩排？', desc: `将生成 <b>50</b> 个测试签到，奖项换成彩排的 5 个奖项${S.prizes.length ? `（替换现有 <b>${S.prizes.length}</b> 个奖项）` : ''}${mk || S.winners.length ? `，并清除${mk ? ` <b>${mk}</b> 个旧测试签到` : ''}${S.winners.length ? ` <b>${S.winners.length}</b> 条中奖记录` : ''}` : ''}。真实签到保留。`, ok: '开始彩排' })) return;
+  await api('/api/oneclick/rehearsal', 'POST'); toast('彩排数据已就绪'); load();
+}
+async function oneLive() {
+  const n = S.participants.length, mk = S.participants.filter(p => p.source === 'mock').length, w = S.winners.length;
+  if (!n && !w) return toast('已经是干净状态，可以开始年会');
+  if (!await ask({ title: '一键年会？', desc: `将清空 <b>${n}</b> 个签到${mk ? `（其中测试 ${mk} 个）` : ''}${w ? `和 <b>${w}</b> 条中奖记录` : ''}，大屏回到签到墙。奖项、主题、Logo、音乐、员工名单保留。${n > mk ? '<br>有真实签到，会先自动归档备份。' : ''}`, ok: '清空并开始', danger: true })) return;
+  const d = await api('/api/oneclick/live', 'POST'); toast(d.archive ? '已备份并清空，可以开始年会' : '已清空，可以开始年会'); load(); loadArch();
+}
 // 预览窗：按 1600×900 渲染再按框宽缩放
 function fitPv() { const f = document.querySelector('.pv-frame'); if (f && f.clientWidth) $('pv').style.transform = `scale(${f.clientWidth / 1600})`; }
 addEventListener('resize', fitPv); new ResizeObserver(fitPv).observe(document.querySelector('.pv-frame'));

@@ -1093,7 +1093,7 @@ addEventListener('message', e => {
   if (e.data.scene) previewScene(e.data.scene);
   if (e.data.confetti) { burst(W / 2, H * .35, 220); setTimeout(() => burst(W * .25, H * .5, 100), 400); setTimeout(() => burst(W * .75, H * .5, 100), 700); }
 });
-const es = new EventSource('/api/events?role=screen');
+const es = new EventSource('/api/events?role=screen' + (PREVIEW ? '' : '&big=1'));
 let ckT; es.addEventListener('checkin', e => { const d = JSON.parse(e.data); clearTimeout(ckT); ckT = setTimeout(() => load(d.participant.id), 200); });
 es.addEventListener('refresh', () => load());
 es.addEventListener('cheer', e => {
