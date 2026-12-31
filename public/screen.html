@@ -52,6 +52,8 @@ canvas.scene{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;transitio
 body.busy .dd,body.busy .step{pointer-events:none;opacity:.55}
 .dd-btn{display:flex;align-items:center;gap:1.2vh;font:inherit;font-size:1.8vh;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--glass-border);border-radius:999px;padding:.9vh 1.4vh .9vh 1.8vh;cursor:pointer;max-width:46vw;white-space:nowrap}
 .dd-btn:hover{background:rgba(255,255,255,.13)}
+.dd-btn:disabled{cursor:not-allowed;color:var(--text-3);background:rgba(255,255,255,.04)}
+.dd-btn:disabled svg{display:none}
 .dd-btn span{overflow:hidden;text-overflow:ellipsis}
 .dd-btn svg{width:1.6vh;height:1.6vh;flex:none;opacity:.7;transition:transform .25s}
 .dd.open .dd-btn svg{transform:rotate(180deg)}
@@ -984,18 +986,21 @@ let nSig = '';
 // 自定义下拉：隐藏的原生 select 仍是数据源，这里只负责显示和选择
 function ddRender() {
   const sel = $('prize'), p = curPrize();
+  // 没有奖项：按钮显示「未设置奖项」且不能点，避免弹出空菜单
+  const none = !S.prizes.length; $('ddBtn').disabled = none; $('ddBtn').title = none ? '请先在后台「奖项」页添加奖项' : '';
+  if (none) { $('dd').classList.remove('open'); $('ddLabel').textContent = '未设置奖项'; $('ddMenu').innerHTML = ''; return; }
   $('ddLabel').textContent = p ? `${p.mode === 'race' ? '冲刺赛' : '抽奖球'} · ${p.name}${p.gift ? ' · ' + p.gift : ''}` : (sel.options[0] ? sel.options[0].textContent : '选择奖项');
   $('ddMenu').innerHTML = S.prizes.map(q => { const won = S.winners.filter(w => w.prizeId === q.id).length;
     return `<div class="dd-item${q.id === sel.value ? ' on' : ''}${won >= q.count ? ' full' : ''}" data-id="${q.id}"><span class="tg${q.mode === 'race' ? ' race' : ''}">${q.mode === 'race' ? '冲刺赛' : '抽奖球'}</span><span class="nm">${esc(q.name)}${q.gift ? ' · ' + esc(q.gift) : ''}</span><span class="pg">${won}/${q.count}</span></div>`; }).join('');
 }
-$('ddBtn').onclick = e => { e.stopPropagation(); if (!busy) $('dd').classList.toggle('open'); };
+$('ddBtn').onclick = e => { e.stopPropagation(); if (!busy && S.prizes.length) $('dd').classList.toggle('open'); };
 $('ddMenu').onclick = e => { const it = e.target.closest('.dd-item'); if (!it) return; $('prize').value = it.dataset.id; $('dd').classList.remove('open'); $('prize').onchange(); };
 document.addEventListener('click', e => { if (!$('dd').contains(e.target)) $('dd').classList.remove('open'); });
 const stepN = d => { const i = $('n'), v = Math.min(+i.max || 10, Math.max(1, (+i.value || 1) + d)); i.value = v; stepUi(); };
 function stepUi() { const i = $('n'); $('nMinus').disabled = +i.value <= 1; $('nPlus').disabled = +i.value >= (+i.max || 10); }
 $('nMinus').onclick = () => stepN(-1); $('nPlus').onclick = () => stepN(1); $('n').oninput = stepUi;
 function updateLeft() {
-  const p = curPrize(); if (!p) return $('left').textContent = '';
+  const p = curPrize(); if (!p) { $('left').textContent = ''; return ddRender(); }
   const left = p.count - S.winners.filter(w => w.prizeId === p.id).length;
   $('left').textContent = left > 0 ? `剩 ${left} 名` : '已抽完';
   const cap = p.mode === 'race' ? Math.min(3, left) : Math.min(10, left);
