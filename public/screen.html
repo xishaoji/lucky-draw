@@ -151,10 +151,11 @@ const DPR = Math.min(devicePixelRatio || 1, 2);
 let S = { participants: [], prizes: [], winners: [], settings: {} };
 let W = innerWidth, H = innerHeight;
 const key = () => localStorage.ld_admin || (localStorage.ld_admin = prompt('后台口令（大屏抽奖需要）') || '');
-const imgs = new Map();
+// 头像缓存按「人 id + 头像地址」：同一人重新签到换了照片，大屏立刻用新照片，不会残留旧图
+const imgs = new Map(), pk = p => p.id + '|' + p.avatar;
 function img(p) {
-  if (!imgs.has(p.id)) { const i = new Image(); i.decoding = 'async'; i.src = p.avatar; imgs.set(p.id, i); }
-  return imgs.get(p.id);
+  const k = pk(p); if (!imgs.has(k)) { const i = new Image(); i.decoding = 'async'; i.src = p.avatar; imgs.set(k, i); }
+  return imgs.get(k);
 }
 const ready = i => i && i.complete && i.naturalWidth > 0;
 function setupCanvas(c) { c.width = W * DPR; c.height = H * DPR; const x = c.getContext('2d'); x.setTransform(DPR, 0, 0, DPR, 0, 0); return x; }
@@ -348,24 +349,24 @@ const SPIN_IDLE = Math.PI * 2 / (90 * 60), SPIN_DRAW = Math.PI * 2 / (4 * 60), P
 const B = { cv: $('cvSphere'), x: null, tiles: [], yaw: 0, tilt: -0.12, pitch: 0.22, spin: SPIN_IDLE, target: SPIN_IDLE, nextPop: 0, phase: 'idle', pops: new Map(), anim: null, winnerTiles: [], boost: 0, sprites: new Map(), newcomer: null, floats: [] };
 function sprite(p) {
   const i = img(p); if (!ready(i)) return null;
-  let s = B.sprites.get(p.id); if (s) return s;
+  let s = B.sprites.get(pk(p)); if (s) return s;
   const S2 = 128, c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d');
   x.beginPath(); x.arc(S2 / 2, S2 / 2, S2 / 2 - 4, 0, 6.3); x.save(); x.clip(); x.drawImage(i, 4, 4, S2 - 8, S2 - 8);
   const g = x.createLinearGradient(0, 0, S2, S2); g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, S2, S2); x.restore();
   x.beginPath(); x.arc(S2 / 2, S2 / 2, S2 / 2 - 3, 0, 6.3); x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 3.5; x.stroke();
-  B.sprites.set(p.id, c); return c;
+  B.sprites.set(pk(p), c); return c;
 }
 // 圆角方块头像（和签到墙同款），给“头像星球 / 烟熏玻璃”用
 const SQ = new Map();
 function sqSprite(p) {
   const i = img(p); if (!ready(i)) return null;
-  let s = SQ.get(p.id); if (s) return s;
+  let s = SQ.get(pk(p)); if (s) return s;
   const S2 = 128, c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d');
   x.beginPath(); x.roundRect(2, 2, S2 - 4, S2 - 4, 28); x.save(); x.clip();
   const k = Math.max(S2 / i.width, S2 / i.height); x.drawImage(i, (S2 - i.width * k) / 2, (S2 - i.height * k) / 2, i.width * k, i.height * k);
   const g = x.createLinearGradient(0, 0, 0, S2); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); x.fillStyle = g; x.fillRect(0, 0, S2, S2); x.restore();
   x.beginPath(); x.roundRect(2.5, 2.5, S2 - 5, S2 - 5, 28); x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 2; x.stroke();
-  SQ.set(p.id, c); return c;
+  SQ.set(pk(p), c); return c;
 }
 const isFlat = () => ['tiles', 'smoke', 'gold', 'ring'].includes(B.style);
 const isWarm = () => B.style === 'gold';
