@@ -523,7 +523,7 @@ async function oneRehearsal() {
   const mk = S.participants.filter(p => p.source === 'mock').length, ps = S.prizes.filter(p => !p.rehearsal);
   const warn = ps.length ? `<div class="warnbox">⚠️ 会用彩排奖项替换现有的 <b>${ps.length}</b> 个奖项：${ps.map(p => esc(p.name)).join('、')}<br>不用担心，它们会先存起来，点「一键年会」时可以恢复。</div>` : '';
   if (!await ask({ title: '一键彩排？', desc: `将生成 <b>50</b> 个测试签到，奖项换成彩排的 5 个${mk || S.winners.length ? `，并清除${mk ? ` <b>${mk}</b> 个旧测试签到` : ''}${S.winners.length ? ` <b>${S.winners.length}</b> 条中奖记录` : ''}` : ''}。真实签到保留。`, body: warn, ok: '开始彩排' })) return;
-  await api('/api/oneclick/rehearsal', 'POST'); toast('彩排数据已就绪'); load();
+  await api('/api/oneclick/rehearsal', 'POST'); toast('彩排数据已就绪'); load(); go('overview');
 }
 async function oneLive() {
   const n = S.participants.length, mk = S.participants.filter(p => p.source === 'mock').length, w = S.winners.length;
@@ -534,7 +534,9 @@ async function oneLive() {
     : reh ? `<label class="chk"><input type="checkbox" id="lvPrizes" checked> 同时清除彩排奖项（之后在「奖项」页设置正式奖项）</label>` : '';
   if (!await ask({ title: '一键年会？', desc: `将清空 <b>${n}</b> 个签到${mk ? `（其中测试 ${mk} 个）` : ''}${w ? `和 <b>${w}</b> 条中奖记录` : ''}，大屏回到签到墙。主题、Logo、音乐、员工名单保留。${n > mk ? '<br>有真实签到，会先自动归档备份。' : ''}`, body: pz, ok: '清空并开始', danger: true })) return;
   const d = await api('/api/oneclick/live', 'POST', { prizes: $('lvPrizes') && $('lvPrizes').checked });
-  toast((d.archive ? '已备份并清空' : '已清空') + (d.prizes === 'restored' ? '，正式奖项已恢复' : d.prizes === 'cleared' ? '，请设置正式奖项' : '') + '，可以开始年会'); load(); loadArch();
+  toast((d.archive ? '已备份并清空' : '已清空') + (d.prizes === 'cleared' ? '，请先设置正式奖项' : (d.prizes === 'restored' ? '，正式奖项已恢复' : '') + '，可以开始年会')); load(); loadArch();
+  // 下一步：没有奖项就去设奖项，否则去概览与遥控
+  const after = await api('/api/state'); go(after.prizes.length ? 'overview' : 'prizes');
 }
 // 预览窗：按 1600×900 渲染再按框宽缩放
 function fitPv() { const f = document.querySelector('.pv-frame'); if (f && f.clientWidth) $('pv').style.transform = `scale(${f.clientWidth / 1600})`; }
