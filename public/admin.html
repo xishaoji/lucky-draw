@@ -104,6 +104,7 @@ section.view.on{display:block}
 .input,select.input{height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line-2);background:rgba(0,0,0,.25);outline:0;transition:border-color .15s,box-shadow .15s;min-width:0}
 .input:focus{border-color:rgba(255,255,255,.35);box-shadow:0 0 0 3px rgba(255,255,255,.06)}
 select.input option{background:#18181b}
+.chk{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px;cursor:pointer}.chk input{width:16px;height:16px;accent-color:#e9d3a8}
 /* 数字步进器：和大屏一样的 − 数字 + */
 .stepper{display:inline-flex;align-items:center;height:34px;border-radius:999px;border:1px solid var(--line-2);background:rgba(0,0,0,.25);padding:2px;flex:none;transition:border-color .15s}
 .stepper:focus-within{border-color:rgba(255,255,255,.35)}
@@ -321,6 +322,11 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn primary" onclick="imp()">导入</button></div>
       </div>
       <div class="card">
+        <h3>活动结束 · 归档 <span class="hint">备份签到和中奖，可下载；再复位成新活动</span></h3>
+        <div class="setting"><div><div class="t">归档并重置</div><div class="s">先打包备份，再清空签到和中奖；主题、Logo、音乐保留</div></div><div class="row"><button class="btn sm" onclick="archiveNow(false)">仅备份</button><button class="btn sm danger" onclick="archiveNow(true)">归档并重置</button></div></div>
+        <div id="archList"></div>
+      </div>
+      <div class="card">
         <h3>测试与数据</h3>
         <div class="setting"><div><div class="t">生成测试签到</div><div class="s">彩排用，带真人照片或字母头像</div></div><div class="row"><button class="btn sm" onclick="mock(true)">照片</button><button class="btn sm" onclick="mock(false)">字母</button></div></div>
         <div class="setting"><div><div class="t">清除测试数据</div><div class="s">只删除测试生成的签到和其中奖记录</div></div><button class="btn sm" onclick="reset('mock')">清除</button></div>
@@ -351,6 +357,7 @@ function route() {
   const v = (location.hash || '#overview').slice(1);
   document.querySelectorAll('section.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   document.querySelectorAll('nav a').forEach(a => a.classList.toggle('on', a.dataset.v === v));
+  if (v === 'settings') loadArch().catch(() => {});
   const [t, sub] = TITLES[v] || TITLES.overview; $('viewTitle').textContent = t; $('viewSub').textContent = sub || (S ? `共 ${S.participants.length} 人` : '');
 }
 addEventListener('hashchange', route);
@@ -521,6 +528,21 @@ function ask({ title, desc = '', body = '', ok = '确定', danger = false }) {
     $('dlgOk').onclick = () => end(true); $('dlgNo').onclick = () => end(false); $('dlg').onclick = e => { if (e.target === $('dlg')) end(false); };
   });
 }
+// 归档：备份包含 签到名单.csv、中奖名单.csv、奖项.csv、头像和 db.json
+async function archiveNow(reset) {
+  const n = S.participants.length, w = S.winners.length;
+  if (reset) {
+    const body = `<label class="chk"><input type="checkbox" id="arPrizes"> 同时清空奖项设置</label><label class="chk"><input type="checkbox" id="arRoster"> 同时清空员工名单</label>`;
+    if (!await ask({ title: '归档并重置？', desc: `先把 <b>${n}</b> 人的签到${w ? `和 <b>${w}</b> 条中奖记录` : ''}打包备份，再清空，大屏回到签到墙。`, body, ok: '归档并重置', danger: true })) return;
+  } else if (!n && !w) return toast('还没有签到或中奖记录');
+  const r = await api('/api/archive', 'POST', { reset, clearPrizes: reset && $('arPrizes').checked, clearRoster: reset && $('arRoster').checked });
+  toast(reset ? '已归档并重置' : '已备份'); loadArch(); load();
+}
+async function loadArch() {
+  const list = await api('/api/archives');
+  $('archList').innerHTML = list.length ? list.map(a => `<div class="setting"><div><div class="t" style="font-size:13px">${esc(a.name)}</div><div class="s">${new Date(a.at).toLocaleString('zh-CN', { hour12: false })} · ${(a.size / 1024 / 1024).toFixed(a.size > 1048576 ? 1 : 2)} MB</div></div><div class="row"><a class="btn sm" href="/api/archives/${encodeURIComponent(a.name)}?key=${encodeURIComponent(K)}">下载</a><button class="btn sm" onclick="delArch('${esc(a.name).replace(/'/g, '')}')">删除</button></div></div>`).join('') : '<div class="s" style="padding:6px 2px;color:var(--text-3,#888)">还没有归档</div>';
+}
+async function delArch(n) { if (!await ask({ title: '删除这个归档？', desc: esc(n) + '<br>删除后无法恢复。', ok: '删除', danger: true })) return; await api('/api/archives/' + encodeURIComponent(n), 'DELETE'); loadArch(); }
 async function clearCheckins() {
   const n = S.participants.length, w = S.winners.length;
   if (!await ask({ title: '清空签到名单？', desc: `将删除 <b>${n}</b> 人的签到和头像${w ? `，以及 <b>${w}</b> 条中奖记录` : ''}，不可恢复。奖项设置和员工名单会保留。`, ok: '清空', danger: true })) return;

@@ -29,6 +29,8 @@ fs.mkdirSync(AVATAR_DIR, { recursive: true });
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const MUSIC_DIR = path.join(DATA_DIR, 'music');
 fs.mkdirSync(MUSIC_DIR, { recursive: true });
+const ARCH_DIR = path.join(DATA_DIR, 'archives');
+fs.mkdirSync(ARCH_DIR, { recursive: true });
 const BG_DIR = path.join(DATA_DIR, 'bg');
 fs.mkdirSync(BG_DIR, { recursive: true });
 
@@ -416,6 +418,60 @@ app.post('/api/roster/prune', admin, (req, res) => {
 });
 app.delete('/api/roster', admin, (req, res) => { db.roster = []; db.settings.rosterOnly = false; save(); toScreens('refresh', {}); res.json({ ok: true }); });
 
+// ---------- 归档：签到、中奖、奖项、头像打成 zip，留在 data/archives 供下载 ----------
+const zlib = require('zlib');
+const CRC_T = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = b => { if (zlib.crc32) return zlib.crc32(b) >>> 0; let c = 0xffffffff; for (const x of b) c = CRC_T[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function makeZip(entries) {
+  const parts = [], central = []; let off = 0;
+  const d = new Date(), dt = ((d.getFullYear() - 1980) << 25) | ((d.getMonth() + 1) << 21) | (d.getDate() << 16) | (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+  for (const e of entries) {
+    const name = Buffer.from(e.name, 'utf8'), raw = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.data, 'utf8'), crc = crc32(raw);
+    const store = /\.(jpe?g|png|webp|gif|mp3)$/i.test(e.name), body = store ? raw : zlib.deflateRawSync(raw), method = store ? 0 : 8;
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(method, 8); h.writeUInt32LE(dt >>> 0, 10); h.writeUInt32LE(crc, 14); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(name.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(method, 10); c.writeUInt32LE(dt >>> 0, 12); c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(name.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, name, body); central.push(c, name); off += 30 + name.length + body.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+const csv = rows => '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+const cnTime = t => t ? new Date(t).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+function buildArchive() {
+  const pm = Object.fromEntries(db.participants.map(p => [p.id, p])), prm = Object.fromEntries(db.prizes.map(p => [p.id, p]));
+  const won = {}; for (const w of db.winners) (won[w.participantId] = won[w.participantId] || []).push((prm[w.prizeId] || {}).name || '');
+  const avatarFile = p => (p.avatar || '').startsWith('/avatars/') ? p.avatar.slice(9) : '';
+  const entries = [
+    { name: '中奖名单.csv', data: csv([['奖项', '奖品', '姓名', '部门', '来源', '中奖时间'], ...db.winners.map(w => { const p = pm[w.participantId] || {}, z = prm[w.prizeId] || {}; return [z.name, z.gift, p.name, p.dept, p.source, cnTime(w.at)]; })]) },
+    { name: '签到名单.csv', data: csv([['姓名', '部门', '来源', '签到时间', '中奖', '头像文件'], ...db.participants.map(p => [p.name, p.dept, p.source, cnTime(p.checkedInAt), (won[p.id] || []).join('、'), avatarFile(p) ? 'avatars/' + avatarFile(p) : ''])]) },
+    { name: '奖项.csv', data: csv([['奖项', '奖品', '名额', '已抽', '玩法'], ...db.prizes.map(z => [z.name, z.gift, z.count, db.winners.filter(w => w.prizeId === z.id).length, z.mode === 'race' ? '冲刺赛' : '抽奖球'])]) },
+    { name: 'db.json', data: JSON.stringify({ archivedAt: new Date().toISOString(), title: db.settings.title || config.title, participants: db.participants, prizes: db.prizes, winners: db.winners, roster: db.roster }, null, 1) },
+  ];
+  for (const p of db.participants) { const f = avatarFile(p); if (f && !f.startsWith('mock-') && !f.includes('/') && fs.existsSync(path.join(AVATAR_DIR, f))) entries.push({ name: 'avatars/' + f, data: fs.readFileSync(path.join(AVATAR_DIR, f)) }); }
+  const stamp = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+  const safeTitle = String(db.settings.title || config.title).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
+  let name = `${stamp}-${safeTitle}.zip`, i = 2; while (fs.existsSync(path.join(ARCH_DIR, name))) name = `${stamp}-${safeTitle}-${i++}.zip`;
+  fs.writeFileSync(path.join(ARCH_DIR, name), makeZip(entries));
+  return { name, participants: db.participants.length, winners: db.winners.length };
+}
+const archName = n => { const b = path.basename(String(n || '')); return b.endsWith('.zip') && fs.existsSync(path.join(ARCH_DIR, b)) ? b : null; };
+app.get('/api/archives', admin, (req, res) => res.json(fs.readdirSync(ARCH_DIR).filter(f => f.endsWith('.zip')).map(f => { const st = fs.statSync(path.join(ARCH_DIR, f)); return { name: f, size: st.size, at: st.mtimeMs }; }).sort((a, b) => b.at - a.at)));
+app.get('/api/archives/:name', admin, (req, res) => { const n = archName(req.params.name); if (!n) return res.status(404).end(); res.download(path.join(ARCH_DIR, n), n); });
+app.delete('/api/archives/:name', admin, (req, res) => { const n = archName(req.params.name); if (n) fs.rmSync(path.join(ARCH_DIR, n), { force: true }); res.json({ ok: true }); });
+// 归档；reset=true 时再清空签到和中奖（可选连奖项、员工名单一起清），主题 / Logo / 音乐保留
+app.post('/api/archive', admin, (req, res) => {
+  const { reset, clearPrizes, clearRoster } = req.body || {};
+  if (!db.participants.length && !db.winners.length && !reset) return res.status(400).json({ error: '还没有签到或中奖记录' });
+  const a = (db.participants.length || db.winners.length) ? buildArchive() : null;
+  if (reset) {
+    db.winners = []; db.participants = [];
+    for (const f of fs.readdirSync(AVATAR_DIR)) if (!f.startsWith('mock-') && db.settings.logoImage !== `/avatars/${f}`) fs.rmSync(path.join(AVATAR_DIR, f), { force: true });
+    if (clearPrizes) db.prizes = [];
+    if (clearRoster) { db.roster = []; db.settings.rosterOnly = false; }
+    db.settings.stage = 'mosaic'; save(); toScreens('refresh', {});
+  }
+  res.json({ ok: true, archive: a });
+});
 app.get('/api/export.csv', admin, (req, res) => {
   const pm = Object.fromEntries(db.participants.map(p => [p.id, p]));
   const prm = Object.fromEntries(db.prizes.map(p => [p.id, p]));
