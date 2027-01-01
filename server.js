@@ -38,7 +38,7 @@ const BG_DIR = path.join(DATA_DIR, 'bg');
 fs.mkdirSync(BG_DIR, { recursive: true });
 
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
-let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', drawMode: 'prize', matchFx: 'mix', matchN: 20, bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
+let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', matchFx: 'mix', wallFill: false, wallFillN: 60, bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
 if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
 // 没填地址时：后台「手机访问地址」> 这次请求用的地址（不是 localhost）> 本机局域网 IP（Docker 里拿不到）> 之前见过的局域网/域名地址
 const isLoop = h => /^(localhost|127\.|\[?::1\]?|0\.0\.0\.0)/i.test(h || '');
@@ -262,38 +262,36 @@ let round = null; // { id, prizeId, mode, phase: running|revealed, winners:[pid]
 function roundPublic() {
   if (!round) return { phase: 'idle' };
   const prize = db.prizes.find(x => x.id === round.prizeId) || {};
-  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: round.mode === 'match' ? { name: '头像消消乐', gift: '' } : { name: prize.name, gift: prize.gift } };
+  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: { name: prize.name, gift: prize.gift } };
   if (round.phase === 'revealed') r.winners = round.winners.map(id => Object.assign(publicP(db.participants.find(p => p.id === id) || {}), round.assign ? { prize: prizeBrief(round.assign[id]) } : {}));
   return r;
 }
 const MATCH_MAX = 20;
 const prizeBrief = pid => { const z = db.prizes.find(x => x.id === pid) || {}; return { id: z.id, name: z.name || '', gift: z.gift || '' }; };
-// 消消乐：按奖项列表顺序取剩余名额，一局最多 20 个，揭晓时随机绑定到留下的人
-function matchSlots() { const out = []; for (const z of db.prizes) { const left = z.count - db.winners.filter(w => w.prizeId === z.id).length; for (let i = 0; i < left; i++) out.push(z.id); } return out; }
-function startMatch(req, res) {
-  const all = matchSlots(); if (!all.length) return res.status(400).json({ error: '奖项名额已全部抽完' });
-  const n = Math.max(1, Math.min(Number(req.body.n) || db.settings.matchN || MATCH_MAX, MATCH_MAX, all.length));
+// 消消乐：所有可抽的人上屏，特效逐步淘汰，留下的 n 人（≤20）都得这个奖项
+const MODE_CAP = m => m === 'race' ? 3 : m === 'match' ? MATCH_MAX : 10;
+const modeOf = m => ['race', 'match'].includes(m) ? m : 'sphere';
+function startMatch(prize, left, req, res) {
+  const n = Math.max(1, Math.min(Number(req.body.n) || prize.perDraw || MATCH_MAX, MATCH_MAX, left));
   const pool = eligible();
   if (pool.length <= n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人，本局留 ${n} 人）` });
   const everyone = pool.slice(), picked = [];
   for (let i = 0; i < n; i++) picked.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
-  const slots = all.slice(0, n);
-  for (let i = slots.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [slots[i], slots[j]] = [slots[j], slots[i]]; }
-  const assign = Object.fromEntries(picked.map((p, i) => [p.id, slots[i]]));
-  round = { id: id(), prizeId: null, mode: 'match', phase: 'running', winners: picked.map(p => p.id), finalists: everyone.map(p => p.id), assign };
+  const assign = Object.fromEntries(picked.map(p => [p.id, prize.id]));
+  round = { id: id(), prizeId: prize.id, mode: 'match', phase: 'running', winners: picked.map(p => p.id), finalists: everyone.map(p => p.id), assign };
   cheer.feed = 0; cheer.depts = {};
   broadcast('round', roundPublic());
-  res.json({ round: { ...roundPublic(), winners: picked.map(p => ({ ...publicP(p), prize: prizeBrief(assign[p.id]) })), finalists: everyone.map(publicP) } });
+  res.json({ round: { ...roundPublic(), winners: picked.map(p => ({ ...publicP(p), prize: prizeBrief(prize.id) })), finalists: everyone.map(publicP) } });
 }
 app.post('/api/round/start', admin, (req, res) => {
-  if (req.body.mode === 'match') return startMatch(req, res);
   // 上一轮没揭晓（大屏刷新等）直接作废，结果只在揭晓时入库
   const prize = db.prizes.find(x => x.id === req.body.prizeId);
   if (!prize) return res.status(400).json({ error: '请选择奖项' });
   const left = prize.count - db.winners.filter(w => w.prizeId === prize.id).length;
-  const mode = prize.mode === 'race' ? 'race' : 'sphere';
-  const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, mode === "race" ? 3 : 10);
-  if (n <= 0) return res.status(400).json({ error: '该奖项已抽完' });
+  const mode = modeOf(prize.mode);
+  if (left <= 0) return res.status(400).json({ error: '该奖项已抽完' });
+  if (mode === 'match') return startMatch(prize, left, req, res);
+  const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, MODE_CAP(mode));
   const pool = eligible();
   if (pool.length < n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人）` });
   const picked = [];
@@ -384,13 +382,14 @@ app.delete('/api/winners/:id', admin, (req, res) => {
 app.post('/api/prizes', admin, (req, res) => {
   const { name, count, gift, mode, perDraw } = req.body;
   if (!name || !(count > 0)) return res.status(400).json({ error: '奖项名和名额必填' });
-  db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.max(0, Number(perDraw) || 0), mode: mode === 'race' ? 'race' : 'sphere' });
+  db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.min(MODE_CAP(modeOf(mode)), Math.max(0, Number(perDraw) || 0)), mode: modeOf(mode) });
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
 app.put('/api/prizes/:id', admin, (req, res) => {
   const p = db.prizes.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
   delete p.rehearsal;
-  ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : req.body[k]));
+  ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : k === 'mode' ? modeOf(req.body[k]) : req.body[k]));
+  p.perDraw = Math.min(p.perDraw || 0, MODE_CAP(p.mode));
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
 app.delete('/api/prizes/:id', admin, (req, res) => {
@@ -481,6 +480,7 @@ app.post('/api/reset', admin, (req, res) => {
 });
 // 一键彩排：清掉上次测试数据和全部中奖，生成 50 个测试签到，换成彩排奖项
 const REHEARSAL_PRIZES = [
+  { name: '幸运奖', gift: '红包 188 元', count: 20, mode: 'match' },
   { name: '三等奖', gift: 'iWatch 一台', count: 30, mode: 'sphere' },
   { name: '二等奖', gift: '创维 75 寸电视一台', count: 8, mode: 'sphere' },
   { name: '一等奖', gift: '最新 iPhone 手机一部', count: 6, mode: 'sphere' },
@@ -504,7 +504,7 @@ app.post('/api/oneclick/rehearsal', admin, (req, res) => {
   // 每次抽：抽奖球最多 10 人一轮（30 个就是 3 轮），冲刺赛 1 人
   // 现有的正式奖项先存起来，一键年会时恢复（已经是彩排奖项就不重复存）
   const real = db.prizes.filter(z => !z.rehearsal); if (real.length) db.savedPrizes = real;
-  db.prizes = REHEARSAL_PRIZES.map(z => ({ id: id(), ...z, perDraw: Math.min(z.count, z.mode === 'race' ? 3 : 10), rehearsal: true }));
+  db.prizes = REHEARSAL_PRIZES.map(z => ({ id: id(), ...z, perDraw: Math.min(z.count, MODE_CAP(z.mode)), rehearsal: true }));
   db.settings.checkinOpen = true;
   backToWall(); save(); toScreens('refresh', {});
   res.json({ ok: true, participants: db.participants.length, prizes: db.prizes.length });
@@ -590,7 +590,7 @@ function buildArchive() {
   const entries = [
     { name: '中奖名单.csv', data: csv([['奖项', '奖品', '姓名', '部门', '来源', '中奖时间'], ...db.winners.map(w => { const p = pm[w.participantId] || {}, z = prm[w.prizeId] || {}; return [z.name, z.gift, p.name, p.dept, p.source, cnTime(w.at)]; })]) },
     { name: '签到名单.csv', data: csv([['姓名', '部门', '来源', '签到时间', '中奖', '头像文件'], ...db.participants.map(p => [p.name, p.dept, p.source, cnTime(p.checkedInAt), (won[p.id] || []).join('、'), avatarFile(p) ? 'avatars/' + avatarFile(p) : ''])]) },
-    { name: '奖项.csv', data: csv([['奖项', '奖品', '名额', '已抽', '玩法'], ...db.prizes.map(z => [z.name, z.gift, z.count, db.winners.filter(w => w.prizeId === z.id).length, z.mode === 'race' ? '冲刺赛' : '抽奖球'])]) },
+    { name: '奖项.csv', data: csv([['奖项', '奖品', '名额', '已抽', '玩法'], ...db.prizes.map(z => [z.name, z.gift, z.count, db.winners.filter(w => w.prizeId === z.id).length, ({ race: '冲刺赛', match: '消消乐' })[z.mode] || '抽奖球'])]) },
     { name: 'db.json', data: JSON.stringify({ archivedAt: new Date().toISOString(), title: db.settings.title || config.title, participants: db.participants, prizes: db.prizes, winners: db.winners, roster: db.roster }, null, 1) },
   ];
   for (const p of db.participants) { const f = avatarFile(p); if (f && !f.startsWith('mock-') && !f.includes('/') && fs.existsSync(path.join(AVATAR_DIR, f))) entries.push({ name: 'avatars/' + f, data: fs.readFileSync(path.join(AVATAR_DIR, f)) }); }

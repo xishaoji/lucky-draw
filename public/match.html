@@ -547,15 +547,17 @@ function showReveal(now) {
   S.modal = true;
   const ws = alive.slice(), n = ws.length, sz = revealVh(n), names = [...new Set(slots.map(q => q.name))];
   const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  document.getElementById('mPrize').textContent = `${n} 位幸运儿`;
+  const one = new Set(ws.map(t => t.prize.name + '|' + (t.prize.gift || ''))).size === 1, z0 = ws[0].prize;
+  document.getElementById('mPrize').textContent = one ? `${z0.name}${z0.gift ? ' · ' + z0.gift : ''}` : `${n} 位幸运儿`;
   document.getElementById('mGrid').innerHTML = ws.map((t, i) => {
     const src = img[t.p.id] && img[t.p.id].naturalWidth ? t.p.avatar : t.sprite.toDataURL();
     return `<div class="win glass" style="transition-delay:${.2 + i * .1}s"><div class="ring"><img src="${esc(src)}" style="width:${sz}vh;height:${sz}vh"></div>` +
       `<div class="n" style="font-size:${Math.max(sz / 6, 2.2)}vh">${esc(t.p.name)}</div>` +
-      `<div class="pz" style="font-size:${Math.max(sz / 8, 1.8)}vh">···</div><div class="gf" style="font-size:${Math.max(sz / 11, 1.4)}vh">${esc(t.prize.gift || '')}</div></div>`;
+      (one ? '' : `<div class="pz" style="font-size:${Math.max(sz / 8, 1.8)}vh">···</div><div class="gf" style="font-size:${Math.max(sz / 11, 1.4)}vh">${esc(t.prize.gift || '')}</div>`) + '</div>';
   }).join('');
   document.getElementById('modal').classList.add('show'); document.body.classList.add('rv'); fanfare();
   if (LIVE) parent.postMessage({ type: 'matchDone' }, location.origin);
+  if (one) { sched.push({ at: now + 600, fn: n1 => { ding(); fireworks(W / 2, H * 0.3, n1, 60); confetti(W * 0.25, H * 0.55, n1, 30); confetti(W * 0.75, H * 0.55, n1, 30); } }); return; }
   const cards = [...document.querySelectorAll('#mGrid .win')];
   cards.forEach((el, i) => {
     const pz = el.querySelector('.pz'), gf = el.querySelector('.gf'), t = ws[i];

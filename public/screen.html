@@ -227,20 +227,30 @@ function assignMosaic(initial, newId) {
   const have = new Set(M.slots.filter(s => s.p && !s.dup).map(s => s.p.id));
   const byId = new Map(ps.map(p => [p.id, p]));
   M.slots.forEach(s => {
-    if (!s.p) return;
+    if (!s.p || s.fill) return;
     const np = byId.get(s.p.id);
     if (!np) { s.p = null; s.dup = false; return; }
     // 同一部手机重新签到（换了头像或名字）：墙上的格子换成新资料，本人那格再飞一次
     if (np !== s.p) { const changed = np.avatar !== s.p.avatar || np.name !== s.p.name; s.p = np; if (changed && !s.dup && !initial && np.id === newId) { s.born = performance.now(); M.fly.push({ s, t0: performance.now() }); } }
   });
-  let free = M.order.filter(i => !M.slots[i].p || M.slots[i].dup);
+  let free = M.order.filter(i => !M.slots[i].p || M.slots[i].dup || M.slots[i].fill);
   for (const p of ps) {
     if (have.has(p.id) || !free.length) continue;
     const i = free.shift(); const s = M.slots[i];
-    s.p = p; s.dup = false; s.born = performance.now();
+    s.p = p; s.dup = false; s.fill = false; s.born = performance.now();
     if (!initial) M.fly.push({ s, t0: performance.now() });
   }
-  if (M.revealed) fillDups();
+  if (M.revealed) fillDups(); else applyWallFill();
+}
+// 签到墙随机填充：用和抽奖球一样的风景图补一部分空格（不填满，真人签到会顶替）
+function applyWallFill() {
+  const st = S.settings, want = st.wallFill ? Math.max(0, Math.round(+st.wallFillN || 0)) : 0;
+  const fills = M.slots.filter(s => s.fill), empty = M.order.map(i => M.slots[i]).filter(s => !s.p);
+  const target = Math.min(want, Math.floor((fills.length + empty.length) * 0.85));
+  while (fills.length > target) { const s = fills.pop(); s.p = null; s.fill = false; }
+  const scn = S.scenery || []; if (!scn.length) return;
+  let k = M.slots.length;
+  for (const s of empty) { if (fills.length >= target) break; s.p = { id: 'wf' + (k++), avatar: scn[(Math.random() * scn.length) | 0], name: '', scenery: true }; s.fill = true; s.born = performance.now(); fills.push(s); }
 }
 function fillDups() {
   const ps = S.participants; if (!ps.length) return;
@@ -327,7 +337,7 @@ function drawMosaic(t) {
     x.save(); x.globalAlpha = alpha;
     x.translate(s.x, s.y); x.scale(scale, scale);
     roundRect(x, -sz / 2, -sz / 2, sz, sz, r); x.clip();
-    if (ready(i)) x.drawImage(i, -sz / 2, -sz / 2, sz, sz); else { x.fillStyle = '#3a2f5a'; x.fill(); }
+    if (ready(i)) { if (s.p.scenery) x.filter = 'saturate(.8) brightness(.72)'; x.drawImage(i, -sz / 2, -sz / 2, sz, sz); x.filter = 'none'; } else { x.fillStyle = '#3a2f5a'; x.fill(); }
     // 玻璃高光
     const gr = x.createLinearGradient(-sz / 2, -sz / 2, sz / 2, sz / 2);
     gr.addColorStop(0, 'rgba(255,255,255,.28)'); gr.addColorStop(.45, 'rgba(255,255,255,0)');
@@ -336,7 +346,7 @@ function drawMosaic(t) {
     const d = (s.x + s.y) - sweepX;
     if (Math.abs(d) < c * 3) { x.fillStyle = `rgba(255,255,255,${0.35 * (1 - Math.abs(d) / (c * 3))})`; x.fillRect(-sz / 2, -sz / 2, sz, sz); }
     x.restore();
-    if (!s.dup) { roundRect(x, X, Y, sz, sz, r); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.stroke(); }
+    if (!s.dup && !s.fill) { roundRect(x, X, Y, sz, sz, r); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1; x.stroke(); }
   }
   // 新签到飞入：从左下二维码飞到格子，先放大停留再缩进去
   M.fly = M.fly.filter(f => {
@@ -989,12 +999,12 @@ function nextOpenPrize(S, curId) {
   return null;
 }
 function curPrize() { return S.prizes.find(p => p.id === $('prize').value); }
-const isMatch = () => S.settings && S.settings.drawMode === 'match';
-const matchLeft = () => S.prizes.reduce((a, z) => a + Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), 0);
+const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐' }, modeName = m => MODE_NAME[m] || '抽奖球';
+const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : 10;
 function renderDock() {
   const sel = $('prize'), cur = sel.value;
   sel.innerHTML = S.prizes.map(p => { const won = S.winners.filter(w => w.prizeId === p.id).length;
-    return `<option value="${p.id}">${p.mode === 'race' ? '冲刺赛' : '抽奖球'} · ${esc(p.name)}${p.gift ? ' · ' + esc(p.gift) : ''}（${won}/${p.count}）</option>`; }).join('') || '<option value="">请先在后台添加奖项</option>';
+    return `<option value="${p.id}">${modeName(p.mode)} · ${esc(p.name)}${p.gift ? ' · ' + esc(p.gift) : ''}（${won}/${p.count}）</option>`; }).join('') || '<option value="">请先在后台添加奖项</option>';
   if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
   else { const nx = S.prizes.find(p => S.winners.filter(w => w.prizeId === p.id).length < p.count); if (nx) sel.value = nx.id; }
   // 当前奖项抽完了（且不在抽奖/揭晓中）就自动切到下一个没抽完的奖项
@@ -1005,13 +1015,12 @@ let nSig = '';
 // 自定义下拉：隐藏的原生 select 仍是数据源，这里只负责显示和选择
 function ddRender() {
   const sel = $('prize'), p = curPrize();
-  if (isMatch()) { $('dd').classList.remove('open'); $('ddBtn').disabled = true; $('ddBtn').title = '消消乐会按奖项顺序用掉剩余名额，在后台切换玩法'; $('ddLabel').textContent = `头像消消乐 · 剩余名额 ${matchLeft()}`; return; }
   // 没有奖项：按钮显示「未设置奖项」且不能点，避免弹出空菜单
   const none = !S.prizes.length; $('ddBtn').disabled = none; $('ddBtn').title = none ? '请先在后台「奖项」页添加奖项' : '';
   if (none) { $('dd').classList.remove('open'); $('ddLabel').textContent = '未设置奖项'; $('ddMenu').innerHTML = ''; return; }
-  $('ddLabel').textContent = p ? `${p.mode === 'race' ? '冲刺赛' : '抽奖球'} · ${p.name}${p.gift ? ' · ' + p.gift : ''}` : (sel.options[0] ? sel.options[0].textContent : '选择奖项');
+  $('ddLabel').textContent = p ? `${modeName(p.mode)} · ${p.name}${p.gift ? ' · ' + p.gift : ''}` : (sel.options[0] ? sel.options[0].textContent : '选择奖项');
   $('ddMenu').innerHTML = S.prizes.map(q => { const won = S.winners.filter(w => w.prizeId === q.id).length;
-    return `<div class="dd-item${q.id === sel.value ? ' on' : ''}${won >= q.count ? ' full' : ''}" data-id="${q.id}"><span class="tg${q.mode === 'race' ? ' race' : ''}">${q.mode === 'race' ? '冲刺赛' : '抽奖球'}</span><span class="nm">${esc(q.name)}${q.gift ? ' · ' + esc(q.gift) : ''}</span><span class="pg">${won}/${q.count}</span></div>`; }).join('');
+    return `<div class="dd-item${q.id === sel.value ? ' on' : ''}${won >= q.count ? ' full' : ''}" data-id="${q.id}"><span class="tg${q.mode === 'race' ? ' race' : ''}">${modeName(q.mode)}</span><span class="nm">${esc(q.name)}${q.gift ? ' · ' + esc(q.gift) : ''}</span><span class="pg">${won}/${q.count}</span></div>`; }).join('');
 }
 $('ddBtn').onclick = e => { e.stopPropagation(); if (!busy && S.prizes.length) $('dd').classList.toggle('open'); };
 $('ddMenu').onclick = e => { const it = e.target.closest('.dd-item'); if (!it) return; $('prize').value = it.dataset.id; $('dd').classList.remove('open'); $('prize').onchange(); };
@@ -1020,22 +1029,16 @@ const stepN = d => { const i = $('n'), v = Math.min(+i.max || 10, Math.max(1, (+
 function stepUi() { const i = $('n'); $('nMinus').disabled = +i.value <= 1; $('nPlus').disabled = +i.value >= (+i.max || 10); }
 $('nMinus').onclick = () => stepN(-1); $('nPlus').onclick = () => stepN(1); $('n').oninput = stepUi;
 function updateLeft() {
-  if (isMatch()) {
-    const left = matchLeft(), cap = Math.max(1, Math.min(20, left));
-    $('left').textContent = left > 0 ? '本局留' : '已抽完';
-    const sig = 'match:' + (S.settings.matchN || 20); if (nSig !== sig) { nSig = sig; $('n').value = Math.min(S.settings.matchN || 20, cap); }
-    $('n').max = cap; if (+$('n').value > cap) $('n').value = cap; stepUi(); return ddRender();
-  }
   const p = curPrize(); if (!p) { $('left').textContent = ''; return ddRender(); }
   const left = p.count - S.winners.filter(w => w.prizeId === p.id).length;
   $('left').textContent = left > 0 ? `剩 ${left} 名` : '已抽完';
-  const cap = p.mode === 'race' ? Math.min(3, left) : Math.min(10, left);
+  const cap = Math.min(modeCap(p.mode), left);
   // 换奖项（或改了每次人数）时，本轮人数自动填成奖项设置的“每次抽”
   const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('n').value = p.perDraw || 1; }
   $('n').max = Math.max(cap, 1); if (+$('n').value > cap) $('n').value = Math.max(cap, 1);
   stepUi(); ddRender();
 }
-$('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic' && p.mode !== 'race') show('sphere'); };
+$('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic' && p.mode === 'sphere') show('sphere'); };
 async function api(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin': key() }, body: JSON.stringify(body || {}) });
   const d = await r.json().catch(() => ({})); if (r.status === 401) localStorage.removeItem('ld_admin');
@@ -1044,8 +1047,8 @@ async function api(path, body) {
 // =============== 头像消消乐（嵌入 match.html 演出，结果由服务端决定） ===============
 const MF = { loaded: false, on: false, done: false, pending: null };
 function matchPost(m) { $('matchFrame').contentWindow.postMessage(m, location.origin); }
-async function startMatch() {
-  let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
+async function startMatch(p) {
+  let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy'); MF.on = true; MF.done = false;
   $('dock').classList.add('dim'); $('matchFrame').classList.add('show'); Music.play('draw');
   const msg = { type: 'match', finalists: roundData.finalists, winners: roundData.winners, fx: S.settings.matchFx || 'mix' };
@@ -1066,7 +1069,8 @@ addEventListener('message', async e => {
   if (t === 'matchKey' && e.data.key && e.data.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 });
 async function start() {
-  if (busy) return; if (isMatch()) return startMatch(); const p = curPrize(); if (!p) return alert('请先在后台添加奖项');
+  if (busy) return; const p = curPrize(); if (!p) return alert('请先在后台添加奖项');
+  if (p.mode === 'match') return startMatch(p);
   let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy');
   if (roundData.mode === 'race') {
