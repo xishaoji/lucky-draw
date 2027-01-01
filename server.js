@@ -38,7 +38,7 @@ const BG_DIR = path.join(DATA_DIR, 'bg');
 fs.mkdirSync(BG_DIR, { recursive: true });
 
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
-let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
+let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', drawMode: 'prize', matchFx: 'mix', matchN: 20, bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
 if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
 // 没填地址时：后台「手机访问地址」> 这次请求用的地址（不是 localhost）> 本机局域网 IP（Docker 里拿不到）> 之前见过的局域网/域名地址
 const isLoop = h => /^(localhost|127\.|\[?::1\]?|0\.0\.0\.0)/i.test(h || '');
@@ -262,11 +262,31 @@ let round = null; // { id, prizeId, mode, phase: running|revealed, winners:[pid]
 function roundPublic() {
   if (!round) return { phase: 'idle' };
   const prize = db.prizes.find(x => x.id === round.prizeId) || {};
-  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: { name: prize.name, gift: prize.gift } };
-  if (round.phase === 'revealed') r.winners = round.winners.map(id => publicP(db.participants.find(p => p.id === id) || {}));
+  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: round.mode === 'match' ? { name: '头像消消乐', gift: '' } : { name: prize.name, gift: prize.gift } };
+  if (round.phase === 'revealed') r.winners = round.winners.map(id => Object.assign(publicP(db.participants.find(p => p.id === id) || {}), round.assign ? { prize: prizeBrief(round.assign[id]) } : {}));
   return r;
 }
+const MATCH_MAX = 20;
+const prizeBrief = pid => { const z = db.prizes.find(x => x.id === pid) || {}; return { id: z.id, name: z.name || '', gift: z.gift || '' }; };
+// 消消乐：按奖项列表顺序取剩余名额，一局最多 20 个，揭晓时随机绑定到留下的人
+function matchSlots() { const out = []; for (const z of db.prizes) { const left = z.count - db.winners.filter(w => w.prizeId === z.id).length; for (let i = 0; i < left; i++) out.push(z.id); } return out; }
+function startMatch(req, res) {
+  const all = matchSlots(); if (!all.length) return res.status(400).json({ error: '奖项名额已全部抽完' });
+  const n = Math.max(1, Math.min(Number(req.body.n) || db.settings.matchN || MATCH_MAX, MATCH_MAX, all.length));
+  const pool = eligible();
+  if (pool.length <= n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人，本局留 ${n} 人）` });
+  const everyone = pool.slice(), picked = [];
+  for (let i = 0; i < n; i++) picked.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
+  const slots = all.slice(0, n);
+  for (let i = slots.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  const assign = Object.fromEntries(picked.map((p, i) => [p.id, slots[i]]));
+  round = { id: id(), prizeId: null, mode: 'match', phase: 'running', winners: picked.map(p => p.id), finalists: everyone.map(p => p.id), assign };
+  cheer.feed = 0; cheer.depts = {};
+  broadcast('round', roundPublic());
+  res.json({ round: { ...roundPublic(), winners: picked.map(p => ({ ...publicP(p), prize: prizeBrief(assign[p.id]) })), finalists: everyone.map(publicP) } });
+}
 app.post('/api/round/start', admin, (req, res) => {
+  if (req.body.mode === 'match') return startMatch(req, res);
   // 上一轮没揭晓（大屏刷新等）直接作废，结果只在揭晓时入库
   const prize = db.prizes.find(x => x.id === req.body.prizeId);
   if (!prize) return res.status(400).json({ error: '请选择奖项' });
@@ -289,7 +309,7 @@ app.post('/api/round/start', admin, (req, res) => {
 app.post('/api/round/reveal', admin, (req, res) => {
   if (!round || round.phase !== 'running') return res.status(400).json({ error: '没有进行中的抽奖' });
   const at = Date.now();
-  db.winners.push(...round.winners.map(pid => ({ id: id(), prizeId: round.prizeId, participantId: pid, at })));
+  db.winners.push(...round.winners.map(pid => ({ id: id(), prizeId: round.assign ? round.assign[pid] : round.prizeId, participantId: pid, at })));
   round.phase = 'revealed'; save();
   broadcast('round', roundPublic());
   res.json(roundPublic());

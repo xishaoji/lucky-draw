@@ -73,7 +73,7 @@ async function load() {
   for (const p of (s.prizes || [])) { const left = Math.max(0, p.count - w.filter(q => q.prizeId === p.id).length); for (let i = 0; i < left; i++) slots.push({ name: p.name, gift: p.gift || '' }); }
   if (!slots.length) slots = [{ name: '一等奖', gift: '' }, { name: '二等奖', gift: '' }, { name: '二等奖', gift: '' }, { name: '三等奖', gift: '' }, { name: '三等奖', gift: '' }];
   const qk = +new URLSearchParams(location.search).get('k');
-  K = clamp(qk || slots.length, 1, Math.max(1, people.length - 1));
+  K = clamp(qk || slots.length, 1, Math.min(20, Math.max(1, people.length - 1)));
   shuffle(slots);
   while (slots.length < K) slots.push({ name: '幸运奖', gift: '' });
   people.forEach((p, i) => { p.ci = i % 6; });
@@ -156,7 +156,7 @@ function startRound(now) {
   S.round++;
   if (FX !== 'match' && over > 3) { planStrike(now); return; }
   if (over <= 5) { // 最后几轮：光标跳动，单个淘汰
-    S.phase = 'scan'; S.scan = { t: now, hops: 10 + (Math.random() * 6 | 0), i: 0, next: now, cur: null, victim: alive[Math.random() * alive.length | 0] };
+    S.phase = 'scan'; S.scan = { t: now, hops: 10 + (Math.random() * 6 | 0), i: 0, next: now, cur: null, victim: rnd(cand()) };
     return;
   }
   const count = Math.max(1, Math.min(over - 5, Math.round(over * (over > 60 ? 0.42 : 0.33))));
@@ -183,7 +183,10 @@ function afterBurst(now) {
 }
 
 // ---------- 特效淘汰：激光 / 刀光 / 彩带 ----------
-const FX = new URLSearchParams(location.search).get('fx') || 'mix';
+const QS = new URLSearchParams(location.search), LIVE = QS.has('live');
+let FX = QS.get('fx') || 'mix';
+const cand = () => { const c = alive.filter(t => !t.win); return c.length ? c : alive; };
+const rnd = a => a[Math.random() * a.length | 0];
 const FXLIST = ['laser', 'blade', 'ribbon', 'meteor'];
 const RIB = 1500; // 彩带飘过全程
 const rgbOf = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)).join(',');
@@ -205,7 +208,7 @@ function edgePt(px, py, ux, uy) { let t = 0; while (t < 4000) { const qx = px - 
 function planStrike(now, forced) {
   const over = alive.length - K; if (over <= 0) { finish(now); return; }
   const type = FX === 'mix' ? FXLIST[strikeN % 4] : (FXLIST.includes(FX) ? FX : 'laser'); strikeN++;
-  const single = !!forced || over <= 3, seed = forced || alive[Math.random() * alive.length | 0];
+  const single = !!forced || over <= 3, seed = forced || rnd(cand());
   const angs = type === 'laser' ? [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4, 0, Math.PI / 2] : type === 'blade' ? [-0.55, -0.35, 0.35, 0.55, -0.95, 0.95] : [-0.18, 0, 0.18, 0.1, -0.1];
   let best = null;
   if (type === 'ribbon') {
@@ -221,21 +224,23 @@ function planStrike(now, forced) {
       P.push([0, 1].map(d => 0.5 * (2 * p1[d] + (-p0[d] + p2[d]) * u + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * u2 + (-p0[d] + 3 * p1[d] - 3 * p2[d] + p3[d]) * u3))); }
     P.push(cps[cps.length - 1]);
     let acc = 0; const path = P.map((q, i) => { if (i) acc += Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1]); return { x: q[0], y: q[1], d: acc }; }); path.forEach(q => q.f = q.d / acc);
-    const near = alive.map(t => { let bd = 1e9, bf = 0; for (let i = 0; i < path.length; i += 2) { const d = Math.hypot(path[i].x - t.x, path[i].y - t.y); if (d < bd) { bd = d; bf = path[i].f; } } return { t, d: bd, f: bf }; }).sort((a, b) => a.d - b.d);
+    const near = cand().map(t => { let bd = 1e9, bf = 0; for (let i = 0; i < path.length; i += 2) { const d = Math.hypot(path[i].x - t.x, path[i].y - t.y); if (d < bd) { bd = d; bf = path[i].f; } } return { t, d: bd, f: bf }; }).sort((a, b) => a.d - b.d);
     const need = single ? 1 : Math.min(over - 3, clamp(Math.round(alive.length * 0.12), 3, 18));
     let pick = single ? near.filter(o => o.t === seed) : near.filter(o => o.d < grid.size * 0.62).slice(0, need);
     if (!pick.length) pick = near.slice(0, 1);
     pick.forEach(o => o.t.rf = o.f);
     best = { ux: 1, uy: 0, v: pick.map(o => o.t), path, plen: acc };
   }
-  if (type === 'meteor') { const pool = single ? [seed] : shuffle(alive.slice()).slice(0, Math.min(over - 3, clamp(Math.round(alive.length * 0.12), 3, 16))); best = { ux: 0, uy: 1, v: pool }; }
+  if (type === 'meteor') { const pool = single ? [seed] : shuffle(cand().slice()).slice(0, Math.min(over - 3, clamp(Math.round(alive.length * 0.12), 3, 16))); best = { ux: 0, uy: 1, v: pool }; }
   for (let tries = 0; tries < 40 && !best; tries++) {
     const a = angs[Math.random() * angs.length | 0] + (Math.random() - 0.5) * 0.1, ux = Math.cos(a), uy = Math.sin(a);
     const band = alive.map(t => ({ t, s: (t.x - seed.x) * ux + (t.y - seed.y) * uy, d: Math.abs(-(t.x - seed.x) * uy + (t.y - seed.y) * ux) })).filter(o => o.d < grid.size * 0.42).sort((p, q) => p.s - q.s);
-    const dir = Math.random() < 0.5 ? 1 : -1, list = dir > 0 ? band : band.slice().reverse();
+    const dir = Math.random() < 0.5 ? 1 : -1, full = dir > 0 ? band : band.slice().reverse(), wi = full.findIndex(o => o.t.win), list = wi < 0 ? full : full.slice(0, wi);
+    if (!list.length) continue;
     if (single) { if (list[0].t === seed || tries > 30) best = { ux: ux * dir, uy: uy * dir, v: [seed] }; }
     else best = { ux: ux * dir, uy: uy * dir, v: list.slice(0, Math.min(list.length, over - 3)).map(o => o.t) };
   }
+  if (!best) best = { ux: 1, uy: 0, v: [seed] };
   const v = best.v, f = v[0], l = v[v.length - 1], { ux, uy } = best;
   const p0 = edgePt(f.x, f.y, ux, uy), p1 = [l.x + ux * grid.size * 0.6, l.y + uy * grid.size * 0.6], len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
   const st = { type, ux, uy, p0, p1, len, v, t0: now, ci: strikeN % 3, size: grid.size, path: best.path, plen: best.plen };
@@ -263,7 +268,7 @@ function planStrike(now, forced) {
   if (type === 'meteor') { tone(300, 0.5, 0.05, 'sawtooth', 90); }
 }
 function drawStrike(now) {
-  sched = sched.filter(q => { if (now >= q.at) { q.fn(now); return false; } return true; });
+  { const due = sched.filter(q => now >= q.at); sched = sched.filter(q => now < q.at); due.forEach(q => q.fn(now)); }
   const se = now - shakeT; cv.style.transform = se < 260 ? `translate(${(Math.random() - 0.5) * 10 * (1 - se / 260)}px,${(Math.random() - 0.5) * 10 * (1 - se / 260)}px)` : '';
   const st = strike; if (!st) return;
   const e = now - st.t0, [x0, y0] = st.p0, [x1, y1] = st.p1, s = st.size;
@@ -393,7 +398,7 @@ function drawFxTile(t, now) {
 
 function finish(now) {
   S.phase = 'final'; S.t = now;
-  alive.forEach((t, i) => { t.prize = slots[i]; });
+  if (!LIVE) alive.forEach((t, i) => { t.prize = slots[i]; });
   relayout(false, true); fanfare();
 }
 
@@ -550,6 +555,7 @@ function showReveal(now) {
       `<div class="pz" style="font-size:${Math.max(sz / 8, 1.8)}vh">···</div><div class="gf" style="font-size:${Math.max(sz / 11, 1.4)}vh">${esc(t.prize.gift || '')}</div></div>`;
   }).join('');
   document.getElementById('modal').classList.add('show'); document.body.classList.add('rv'); fanfare();
+  if (LIVE) parent.postMessage({ type: 'matchDone' }, location.origin);
   const cards = [...document.querySelectorAll('#mGrid .win')];
   cards.forEach((el, i) => {
     const pz = el.querySelector('.pz'), gf = el.querySelector('.gf'), t = ws[i];
@@ -570,10 +576,34 @@ function start() {
   if (S.phase === 'ready') { S.phase = 'wait'; S.t = performance.now(); S.wait = 200; }
 }
 addEventListener('resize', resize);
-addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') { document.getElementById('modal').classList.remove('show'); document.body.classList.remove('rv'); S.modal = false; load(); } });
-cv.addEventListener('click', start);
+addEventListener('keydown', e => { if (LIVE) { if (e.code === 'Space' || e.code === 'Enter' || e.key.length === 1) { e.preventDefault(); parent.postMessage({ type: 'matchKey', code: e.code, key: e.key }, location.origin); } return; } if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') { document.getElementById('modal').classList.remove('show'); document.body.classList.remove('rv'); S.modal = false; load(); } });
+cv.addEventListener('click', () => LIVE ? parent.postMessage({ type: 'matchKey', code: 'Space' }, location.origin) : start());
+document.getElementById('modal').addEventListener('click', () => LIVE && parent.postMessage({ type: 'matchKey', code: 'Space' }, location.origin));
 resize();
-load().then(() => requestAnimationFrame(frame));
+// 正式抽奖：大屏把本局结果（服务端已定）传进来，这里只负责演出
+async function setupLive(d) {
+  FX = ['laser', 'blade', 'ribbon', 'meteor', 'mix'].includes(d.fx) ? d.fx : 'mix';
+  const win = new Map(d.winners.map(w => [w.id, w]));
+  people = d.finalists.map((p, i) => ({ ...p, ci: i % 6 }));
+  slots = d.winners.map(w => ({ name: w.prize.name, gift: w.prize.gift }));
+  K = d.winners.length;
+  await Promise.all(people.map(p => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = p.avatar; img[p.id] = im; })));
+  tiles = shuffle(people.slice()).map(p => ({ p, sprite: sprite(p), x: 0, y: 0, s: 0, tx: 0, ty: 0, ts: 0, vy: 0, st: 'alive', t: 0, fx: 0, fy: 0, fs: 0, win: win.has(p.id), prize: win.has(p.id) ? win.get(p.id).prize : null }));
+  alive = tiles.slice();
+  document.getElementById('modal').classList.remove('show'); document.body.classList.remove('rv'); S.modal = false;
+  S.phase = 'ready'; S.round = 0; parts = []; texts = []; strike = null; strikeN = 0; sched = [];
+  relayout(true);
+}
+if (LIVE) {
+  document.getElementById('hint').style.display = 'none';
+  document.querySelector('#modal .tip').textContent = '按空格继续';
+  addEventListener('message', e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.type === 'match') setupLive(e.data).then(() => parent.postMessage({ type: 'matchReady' }, location.origin));
+    if (e.data.type === 'matchStart') start();
+  });
+  requestAnimationFrame(frame); parent.postMessage({ type: 'matchLoaded' }, location.origin);
+} else load().then(() => requestAnimationFrame(frame));
 </script>
 </body>
 </html>

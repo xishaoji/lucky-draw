@@ -92,6 +92,8 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #cheer .bar i{display:block;height:100%;width:0;border-radius:9px;background:linear-gradient(90deg,rgba(255,255,255,.5),#fff);transition:width .3s}
 #hintKoi{position:fixed;left:50%;top:11vh;transform:translateX(-50%);z-index:5;padding:1vh 2.6vh;font-size:1.8vh;letter-spacing:.15em;transition:opacity .5s}
 /* 中奖揭晓 */
+#matchFrame{position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:25;opacity:0;pointer-events:none;transition:opacity .6s;background:#05060b}
+#matchFrame.show{opacity:1;pointer-events:auto}
 #modal{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .5s;background:radial-gradient(ellipse at center,rgba(7,6,15,.35),rgba(7,6,15,.85));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 #modal.show{opacity:1;pointer-events:auto}
 #modal .label{font-size:2vh;letter-spacing:.6em;color:var(--text-2);margin-bottom:1.2vh}
@@ -146,6 +148,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 </div>
 <div id="keys">空格 开始/停 · R 揭幕 · Shift+R 重置揭幕 · M 签到墙/抽奖 · S 音乐开关 · L 名单 · H 隐藏控制 · F 全屏</div>
 <div id="sound" class="glass pill hidden">点一下屏幕开启音乐</div>
+<iframe id="matchFrame" title="头像消消乐"></iframe>
 <div id="modal"><div class="label" id="mLabel">恭喜</div><div class="prize gold-text" id="mPrize"></div><div class="grid" id="mGrid"></div><div class="tip">按空格继续</div></div>
 <canvas id="fx"></canvas>
 
@@ -986,6 +989,8 @@ function nextOpenPrize(S, curId) {
   return null;
 }
 function curPrize() { return S.prizes.find(p => p.id === $('prize').value); }
+const isMatch = () => S.settings && S.settings.drawMode === 'match';
+const matchLeft = () => S.prizes.reduce((a, z) => a + Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), 0);
 function renderDock() {
   const sel = $('prize'), cur = sel.value;
   sel.innerHTML = S.prizes.map(p => { const won = S.winners.filter(w => w.prizeId === p.id).length;
@@ -1000,6 +1005,7 @@ let nSig = '';
 // 自定义下拉：隐藏的原生 select 仍是数据源，这里只负责显示和选择
 function ddRender() {
   const sel = $('prize'), p = curPrize();
+  if (isMatch()) { $('dd').classList.remove('open'); $('ddBtn').disabled = true; $('ddBtn').title = '消消乐会按奖项顺序用掉剩余名额，在后台切换玩法'; $('ddLabel').textContent = `头像消消乐 · 剩余名额 ${matchLeft()}`; return; }
   // 没有奖项：按钮显示「未设置奖项」且不能点，避免弹出空菜单
   const none = !S.prizes.length; $('ddBtn').disabled = none; $('ddBtn').title = none ? '请先在后台「奖项」页添加奖项' : '';
   if (none) { $('dd').classList.remove('open'); $('ddLabel').textContent = '未设置奖项'; $('ddMenu').innerHTML = ''; return; }
@@ -1014,6 +1020,12 @@ const stepN = d => { const i = $('n'), v = Math.min(+i.max || 10, Math.max(1, (+
 function stepUi() { const i = $('n'); $('nMinus').disabled = +i.value <= 1; $('nPlus').disabled = +i.value >= (+i.max || 10); }
 $('nMinus').onclick = () => stepN(-1); $('nPlus').onclick = () => stepN(1); $('n').oninput = stepUi;
 function updateLeft() {
+  if (isMatch()) {
+    const left = matchLeft(), cap = Math.max(1, Math.min(20, left));
+    $('left').textContent = left > 0 ? '本局留' : '已抽完';
+    const sig = 'match:' + (S.settings.matchN || 20); if (nSig !== sig) { nSig = sig; $('n').value = Math.min(S.settings.matchN || 20, cap); }
+    $('n').max = cap; if (+$('n').value > cap) $('n').value = cap; stepUi(); return ddRender();
+  }
   const p = curPrize(); if (!p) { $('left').textContent = ''; return ddRender(); }
   const left = p.count - S.winners.filter(w => w.prizeId === p.id).length;
   $('left').textContent = left > 0 ? `剩 ${left} 名` : '已抽完';
@@ -1029,8 +1041,32 @@ async function api(path, body) {
   const d = await r.json().catch(() => ({})); if (r.status === 401) localStorage.removeItem('ld_admin');
   if (!r.ok) throw new Error(d.error || '操作失败'); return d;
 }
+// =============== 头像消消乐（嵌入 match.html 演出，结果由服务端决定） ===============
+const MF = { loaded: false, on: false, done: false, pending: null };
+function matchPost(m) { $('matchFrame').contentWindow.postMessage(m, location.origin); }
+async function startMatch() {
+  let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
+  roundData = d.round; busy = true; document.body.classList.add('busy'); MF.on = true; MF.done = false;
+  $('dock').classList.add('dim'); $('matchFrame').classList.add('show'); Music.play('draw');
+  const msg = { type: 'match', finalists: roundData.finalists, winners: roundData.winners, fx: S.settings.matchFx || 'mix' };
+  if (MF.loaded) matchPost(msg); else { MF.pending = msg; if (!$('matchFrame').src) $('matchFrame').src = '/match.html?live=1'; }
+}
+function closeMatch() {
+  MF.on = false; MF.done = false; $('matchFrame').classList.remove('show'); api('/api/round/idle').catch(() => {}); Music.play('idle');
+  busy = false; roundData = null; document.body.classList.remove('busy'); $('dock').classList.remove('dim'); $('btn').disabled = false; $('btn').textContent = '开始'; $('btn').classList.remove('rose');
+  load();
+}
+addEventListener('message', async e => {
+  if (PREVIEW || e.origin !== location.origin || !e.data || !e.data.type) return;
+  const t = e.data.type;
+  if (t === 'matchLoaded') { MF.loaded = true; if (MF.pending) { matchPost(MF.pending); MF.pending = null; } }
+  if (t === 'matchReady') setTimeout(() => MF.on && matchPost({ type: 'matchStart' }), 1200);
+  if (t === 'matchDone') { MF.done = true; Music.play('win'); try { await api('/api/round/reveal'); } catch (err) { console.warn(err); } load(); }
+  if (t === 'matchKey' && (e.data.code === 'Space' || e.data.code === 'Enter') && MF.done) closeMatch();
+  if (t === 'matchKey' && e.data.key && e.data.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
 async function start() {
-  if (busy) return; const p = curPrize(); if (!p) return alert('请先在后台添加奖项');
+  if (busy) return; if (isMatch()) return startMatch(); const p = curPrize(); if (!p) return alert('请先在后台添加奖项');
   let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy');
   if (roundData.mode === 'race') {
@@ -1045,6 +1081,7 @@ async function start() {
   }
 }
 function stop() {
+  if (MF.on) { if (MF.done) closeMatch(); return; }
   if (!busy || !roundData || roundData.mode === 'race' || B.phase !== 'spinning') return;
   $('btn').disabled = true; $('hintKoi').classList.add('hidden');
   Music.play('roll'); stopSphere(roundData.winners, revealRound);
@@ -1062,6 +1099,7 @@ async function revealRound() {
   load();
 }
 function closeModal() {
+  if (MF.on) { if (MF.done) closeMatch(); return; }
   if (!$('modal').classList.contains('show')) return;
   $('modal').classList.remove('show'); api('/api/round/idle').catch(() => {}); Music.play('idle');
   busy = false; roundData = null; document.body.classList.remove('busy');

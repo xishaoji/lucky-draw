@@ -225,8 +225,10 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
           <button data-s="mosaic" onclick="ctl('mosaic')"><i></i>签到墙</button>
           <button data-s="sphere" onclick="ctl('sphere')"><i></i>抽奖球</button>
         </div>
-        <div class="lbl">本轮抽奖</div>
-        <div class="row"><select class="input" id="dPrize" style="flex:1" onchange="syncN()"></select><input class="input" id="dN" type="number" min="1" value="1" style="width:84px" title="本轮人数"></div>
+        <div class="lbl">玩法 <span id="dModeHint">抽奖球 / 冲刺赛按各奖项自己的设置</span></div>
+        <div class="seg" id="dMode" style="margin-bottom:12px"><button data-v="prize" onclick="setDrawMode('prize')">按奖项抽</button><button data-v="match" onclick="setDrawMode('match')">头像消消乐</button></div>
+        <div class="lbl" id="dLbl">本轮抽奖</div>
+        <div class="row"><select class="input" id="dPrize" style="flex:1" onchange="syncN()"></select><div class="input" id="dMatchInfo" style="flex:1;display:none;align-items:center;color:var(--text-2,#aaa)"></div><input class="input" id="dN" type="number" min="1" value="1" style="width:84px" title="本轮人数" onchange="saveMatchN()"></div>
         <button class="btn primary main-btn" id="mainBtn" onclick="mainAct()">开始抽奖<small></small></button>
         <div class="remote-foot"><span id="remoteHint">大屏状态会实时同步到这里</span><button class="btn sm" id="unrevealBtn" style="display:none" onclick="ctl('unreveal').then(()=>toast('已重置揭幕'))">重置揭幕</button>
           <label>背景音乐 <span class="switch"><input type="checkbox" id="mOnQuick" onchange="setMusic({ on: this.checked })"><span></span></span></label></div>
@@ -310,6 +312,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <h3>主题 <span class="hint">改动会立即同步到大屏</span></h3>
       <div class="theme-wrap"><div class="theme-opts">
       <div class="setting"><div><div class="t">抽奖球</div><div class="s">星球：头像拼成的球；烟熏：深色玻璃；流金：暖金描边；星环：带一圈流动光环</div></div><div class="seg" id="sStyle"><button data-v="tiles" onclick="setTheme({sphereStyle:'tiles'})">星球</button><button data-v="smoke" onclick="setTheme({sphereStyle:'smoke'})">烟熏</button><button data-v="gold" onclick="setTheme({sphereStyle:'gold'})">流金</button><button data-v="ring" onclick="setTheme({sphereStyle:'ring'})">星环</button></div></div>
+      <div class="setting"><div><div class="t">消消乐特效</div><div class="s">淘汰时用的特效；混合会轮流出现激光、刀光、彩带、陨石</div></div><div class="seg" id="sFx"><button data-v="mix" onclick="setTheme({matchFx:'mix'})">混合</button><button data-v="laser" onclick="setTheme({matchFx:'laser'})">激光</button><button data-v="blade" onclick="setTheme({matchFx:'blade'})">刀光</button><button data-v="ribbon" onclick="setTheme({matchFx:'ribbon'})">彩带</button><button data-v="meteor" onclick="setTheme({matchFx:'meteor'})">陨石</button></div></div>
       <div class="setting"><div><div class="t">背景</div><div class="s" id="bgState">石墨：深灰带冷暖微光；午夜：深蓝；暖夜：暖棕</div></div><div class="row"><div class="seg" id="sBg"><button data-v="graphite" onclick="setTheme({bgTheme:'graphite'})">石墨</button><button data-v="midnight" onclick="setTheme({bgTheme:'midnight'})">午夜</button><button data-v="ember" onclick="setTheme({bgTheme:'ember'})">暖夜</button></div><button class="btn sm" onclick="$('bgFile').click()">上传图片</button><button class="btn sm" id="bgClear" onclick="upBg(null)" style="display:none">用内置</button></div>
         <input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
       <div class="setting"><div><div class="t">彩纸屑</div><div class="s">揭幕、公布中奖、冲刺赛冲线时喷出</div></div><div class="seg" id="sConf"><button data-v="champagne" onclick="setTheme({confetti:'champagne'})">香槟</button><button data-v="gold" onclick="setTheme({confetti:'gold'})">金箔</button><button data-v="color" onclick="setTheme({confetti:'color'})">彩色</button><button data-v="off" onclick="setTheme({confetti:'off'})">关闭</button></div></div>
@@ -424,6 +427,7 @@ async function load() {
   syncN();
   loadRoster().catch(() => {});
   [...$('sStyle').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.sphereStyle || 'tiles')));
+  [...$('sFx').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.matchFx || 'mix')));
   const bgCustom = !!S.settings.bgImage;
   [...$('sBg').children].forEach(b => b.classList.toggle('on', !bgCustom && b.dataset.v === (S.settings.bgTheme || 'graphite')));
   [...$('sConf').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.confetti || 'champagne')));
@@ -518,10 +522,12 @@ function renderRemote() {
   $('scene').dataset.on = sc; [...$('scene').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.s === sc));
   const b = $('mainBtn'); let t, sub, cls = '', dis = false;
   if (ROUND.phase === 'running' && ROUND.mode === 'race') { t = '冲刺中…'; sub = '跑完自动揭晓'; dis = true; }
+  else if (ROUND.phase === 'running' && ROUND.mode === 'match') { t = '消消乐进行中…'; sub = '淘汰完自动揭晓'; dis = true; }
   else if (ROUND.phase === 'running') { t = '停'; sub = '慢慢停下并揭晓中奖者'; cls = 'stop'; }
   else if (ROUND.phase === 'revealed') { t = '收起结果'; sub = '回到待机，准备下一轮'; }
   else if (sc === 'mosaic' && !SCR.revealed) { t = '揭幕'; sub = '头像铺满 Logo 并出现标语'; }
   else if (sc === 'mosaic') { t = '进入抽奖'; sub = '切到抽奖光球'; }
+  else if (isMatch()) { t = '开始消消乐'; sub = `留下 ${$('dN').value} 人，随机分配奖项`; }
   else { t = '开始抽奖'; sub = '所选奖项与人数'; }
   b.innerHTML = `${t}<small>${sub}</small>`; b.className = 'btn primary main-btn ' + cls; b.disabled = dis;
   $('dPrize').disabled = $('dN').disabled = ROUND.phase !== 'idle';
@@ -644,7 +650,24 @@ async function clearCheckins() {
 }
 // 遥控：选了奖项就把本轮人数填成它的“每次抽”，不超过剩余名额
 let nSig = '';
+const isMatch = () => S && S.settings.drawMode === 'match';
+const matchLeft = () => S.prizes.reduce((a, z) => a + Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), 0);
+const setDrawMode = m => ROUND.phase !== 'idle' ? toast('本轮结束后再切换玩法') : api('/api/settings', 'PUT', { drawMode: m }).then(() => { nSig = ''; toast(m === 'match' ? '已切到头像消消乐' : '已切到按奖项抽'); load(); });
+const saveMatchN = () => { if (isMatch()) api('/api/settings', 'PUT', { matchN: Math.max(1, Math.min(20, +$('dN').value || 20)) }).catch(() => {}); };
 function syncN() {
+  const m = isMatch();
+  [...$('dMode').children].forEach(b => b.classList.toggle('on', b.dataset.v === (m ? 'match' : 'prize')));
+  $('dModeHint').textContent = m ? '所有人铺满大屏，特效逐步淘汰，最后留下的人随机分配奖项' : '抽奖球 / 冲刺赛按各奖项自己的设置';
+  $('dPrize').style.display = m ? 'none' : ''; $('dMatchInfo').style.display = m ? 'flex' : 'none'; $('dLbl').textContent = m ? '本局留下人数（最多 20）' : '本轮抽奖';
+  if (m) {
+    const left = matchLeft(), cap = Math.max(1, Math.min(20, left)), sig = 'match:' + (S.settings.matchN || 20);
+    if (nSig !== sig) { nSig = sig; $('dN').value = Math.min(S.settings.matchN || 20, cap); }
+    $('dN').max = cap; if (+$('dN').value > cap) $('dN').value = cap;
+    const n = +$('dN').value, take = []; let k = n;
+    for (const z of S.prizes) { if (k <= 0) break; const l = Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), c = Math.min(l, k); if (c) { take.push(`${z.name}×${c}`); k -= c; } }
+    $('dMatchInfo').textContent = left ? `本局：${take.join('、')}` : '奖项名额已全部抽完';
+    return;
+  }
   const p = S.prizes.find(x => x.id === $('dPrize').value); if (!p) return;
   const left = p.count - S.winners.filter(w => w.prizeId === p.id).length, cap = Math.max(1, Math.min(p.mode === 'race' ? 3 : 10, left));
   const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('dN').value = p.perDraw || 1; }
