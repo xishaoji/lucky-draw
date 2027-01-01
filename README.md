@@ -141,7 +141,7 @@ curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/deploy/set
 
 脚本会安装 Node.js、把程序装到 `/opt/lucky-draw`、注册 systemd 服务。给了 `DOMAIN` 时：没有 Caddy 就从官方源自动安装，并配置反向代理和 https 证书；如果 80/443 已被 Nginx 等占用，则不装 Caddy，改为提示你用现有 Nginx 反向代理到程序端口（需关闭代理缓冲，实时推送用的是 SSE）。不给域名也能用，直接访问 `http://服务器IP:3210`。
 
-升级：再执行一次同样的一行命令（clone 方式则 `git pull` 后再跑），`data/` 和 `config.json` 会保留。
+升级：再执行一次一行命令（clone 方式则 `git pull` 后再跑），`data/` 和 `config.json` 会保留；域名会记住，升级时可以省略 `DOMAIN=…`。
 
 ## 数据与备份
 

@@ -15,7 +15,7 @@
 #   PORT     服务端口，默认 3210
 #   BIND_IP  让这个站点只在某个网卡 IP 上监听（一般不用；默认监听所有地址，最通用）
 #
-# 再次运行即升级：会保留 /opt/lucky-draw 下的 data/ 和 config.json
+# 再次运行即升级：会保留 /opt/lucky-draw 下的 data/ 和 config.json；域名会记住，升级时可以不写 DOMAIN
 # 整个脚本包在函数里：curl | bash 时先读完全部内容再执行，避免中途的命令吃掉脚本
 main() {
 set -euo pipefail
@@ -32,6 +32,11 @@ APP=/opt/lucky-draw
 CADDYFILE=/etc/caddy/Caddyfile
 
 [ "$(id -u)" = 0 ] || { echo "请用 sudo 运行"; exit 1; }
+# 记住上次的域名：升级时不写 DOMAIN 也沿用（想去掉域名：DOMAIN=none）
+DOMAIN_FILE=/etc/lucky-draw.domain
+if [ "$DOMAIN" = none ]; then DOMAIN=""; rm -f "$DOMAIN_FILE"
+elif [ -z "$DOMAIN" ] && [ -s "$DOMAIN_FILE" ]; then DOMAIN=$(cat "$DOMAIN_FILE"); echo "== 沿用上次的域名 $DOMAIN"
+elif [ -n "$DOMAIN" ]; then echo "$DOMAIN" > "$DOMAIN_FILE"; fi
 
 # 没给 zip、也不在项目目录里（curl | bash）：下载最新版代码
 DL=""
