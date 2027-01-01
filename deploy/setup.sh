@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 年会签到抽奖 · 服务器部署（Ubuntu / Debian，systemd + 可选 Caddy 自动 https）
+# 年会签到抽奖 · 服务器部署（Ubuntu / Debian，systemd；给了域名就自动安装/配置 Caddy 和 https）
 #
 # 用法（在服务器上）：
 #   git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
@@ -10,7 +10,7 @@
 # 可选环境变量：
 #   DOMAIN   你的域名（已解析到这台服务器）；留空则只用 http://服务器IP:端口
 #   PORT     服务端口，默认 3210
-#   BIND_IP  Caddy 只监听某个 IP 时填写（一般不用）
+#   BIND_IP  让这个站点只在某个网卡 IP 上监听（一般不用；默认监听所有地址，最通用）
 #
 # 再次运行即升级：会保留 /opt/lucky-draw 下的 data/ 和 config.json
 set -euo pipefail
@@ -86,27 +86,65 @@ UNIT
 systemctl daemon-reload; systemctl enable -q lucky-draw; systemctl restart lucky-draw
 sleep 2; curl -fsS "http://127.0.0.1:$PORT/api/state" >/dev/null && echo "   服务已启动（端口 $PORT）"
 
-echo "== 6/6 https（Caddy，可选）"
+echo "== 6/6 https（Caddy）"
+port_busy() { ss -ltnpH "( sport = :$1 )" 2>/dev/null | grep -v caddy | grep -q .; }
+HTTPS_OK=0
 if [ -z "$DOMAIN" ]; then
   echo "   没有设置 DOMAIN，跳过。现在可以用 http://服务器IP:$PORT 访问（记得在防火墙/安全组放行 $PORT）。"
-  echo "   云服务器请把 $APP/config.json 里的 publicUrl 改成 http://公网IP:$PORT 再 sudo systemctl restart lucky-draw，否则大屏二维码是内网地址。"
+  echo "   签到二维码会自动用你打开大屏的地址。"
   echo "   微信 / 企业微信 / 飞书 / 钉钉授权签到需要 https 域名：设好域名后用 DOMAIN=你的域名 再运行一次。"
-elif ! command -v caddy >/dev/null; then
-  echo "   没有安装 Caddy，跳过。安装方法见 https://caddyserver.com/docs/install ，装好后再运行一次本脚本。"
-  echo "   或者用你自己的 Nginx 反向代理到 127.0.0.1:$PORT（注意关闭缓冲，SSE 实时推送需要）。"
-elif grep -q "^$DOMAIN" "$CADDYFILE" 2>/dev/null; then
-  echo "   Caddyfile 里已有 $DOMAIN，跳过"
 else
-  [ -f "$CADDYFILE" ] && cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
-  {
-    echo; echo "$DOMAIN {"
-    [ -n "$BIND_IP" ] && printf '\tbind %s\n' "$BIND_IP"
-    printf '\tencode gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$PORT"
-  } >> "$CADDYFILE"
-  caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null && systemctl reload caddy && echo "   Caddy 已重载，证书会自动申请（域名要先解析到本机，80/443 要放行）"
+  # 域名解析检查（只提示，不中断）
+  PUBIP=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null || true)
+  DNSIP=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}')
+  if [ -z "$DNSIP" ]; then echo "   ⚠ $DOMAIN 还没有解析，证书会申请失败；解析生效后 Caddy 会自动重试"
+  elif [ -n "$PUBIP" ] && [ "$DNSIP" != "$PUBIP" ]; then echo "   ⚠ $DOMAIN 解析到 $DNSIP，本机公网 IP 是 $PUBIP（用了 CDN 可忽略）"; fi
+
+  if ! command -v caddy >/dev/null; then
+    if port_busy 80 || port_busy 443; then
+      echo "   80/443 端口已被其他程序（如 Nginx）占用，不自动安装 Caddy。"
+      echo "   请在现有 Nginx 里反向代理到 127.0.0.1:$PORT（关闭 proxy_buffering，SSE 实时推送需要）。"
+    elif command -v apt-get >/dev/null; then
+      echo "   安装 Caddy（官方源）…"
+      apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https curl gnupg >/dev/null
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
+      chmod o+r /usr/share/keyrings/caddy-stable-archive-keyring.gpg /etc/apt/sources.list.d/caddy-stable.list
+      apt-get update -qq && apt-get install -y -qq caddy >/dev/null
+      # 新装的 Caddy 自带一个 :80 示例站点，换成空配置，下面再追加我们的站点
+      printf '# 由年会抽奖 setup.sh 生成\n' > "$CADDYFILE"
+      echo "   Caddy $(caddy version | awk '{print $1}') 已安装"
+    else
+      echo "   这台机器不是 Debian / Ubuntu，请按 https://caddyserver.com/docs/install 安装 Caddy 后再运行一次。"
+    fi
+  fi
+
+  if command -v caddy >/dev/null; then
+    if grep -q "^$DOMAIN" "$CADDYFILE" 2>/dev/null; then
+      echo "   Caddyfile 里已有 $DOMAIN，保持不变"; HTTPS_OK=1
+    else
+      [ -s "$CADDYFILE" ] && cp "$CADDYFILE" "$CADDYFILE.bak.$(date +%Y%m%d%H%M%S)"
+      {
+        echo; echo "$DOMAIN {"
+        [ -n "$BIND_IP" ] && printf '\tbind %s\n' "$BIND_IP"
+        printf '\tencode gzip\n\treverse_proxy 127.0.0.1:%s {\n\t\tflush_interval -1\n\t}\n}\n' "$PORT"
+      } >> "$CADDYFILE"
+      if caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1; then
+        systemctl enable -q caddy; systemctl reload caddy 2>/dev/null || systemctl restart caddy
+        echo "   Caddy 已配置 $DOMAIN，证书会自动申请"; HTTPS_OK=1
+      else
+        echo "   ⚠ Caddyfile 校验失败，已恢复备份，请检查 $CADDYFILE"
+        b=$(ls -t "$CADDYFILE".bak.* 2>/dev/null | head -1); [ -n "$b" ] && cp "$b" "$CADDYFILE"
+      fi
+    fi
+    if [ $HTTPS_OK = 1 ]; then
+      command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active" && { ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; echo "   已在 ufw 放行 80/443"; }
+      echo "   云服务器还要在安全组放行 80 和 443（甲骨文云的 Ubuntu 镜像还需放行系统 iptables）"
+    fi
+  fi
 fi
 
-BASE="http://服务器IP:$PORT"; [ -n "$DOMAIN" ] && command -v caddy >/dev/null && BASE="https://$DOMAIN"
+BASE="http://服务器IP:$PORT"; [ "$HTTPS_OK" = 1 ] && BASE="https://$DOMAIN"
 echo
 echo "完成 ✅"
 echo "  大屏： $BASE/screen.html"

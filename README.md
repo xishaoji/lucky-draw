@@ -18,7 +18,7 @@
 |---|---|---|---|
 | 一行命令（本机） | 现场一台电脑，来宾连同一个 Wi-Fi | 下面的 `curl … \| bash` 或 `irm … \| iex` | 再执行一次同样的命令 |
 | Docker | 有 Docker 的电脑、NAS、服务器 | 下载 `docker-compose.yml` → `docker compose up -d` | `docker compose pull && docker compose up -d` |
-| 服务器 + 域名 | 外网访问，或接微信 / 企业微信 / 飞书 / 钉钉授权签到 | `deploy/setup.sh` 装好 Node 和开机服务，已装 Caddy 时自动配 https | `git pull` 后再跑一次 |
+| 服务器 + 域名 | 外网访问，或接微信 / 企业微信 / 飞书 / 钉钉授权签到 | `deploy/setup.sh` 自动装 Node、开机服务，给了域名再自动装 Caddy 配 https | `git pull` 后再跑一次 |
 
 三种方式的签到数据和配置在升级时都会保留。
 
@@ -132,9 +132,9 @@ git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
 sudo DOMAIN=draw.example.com bash deploy/setup.sh
 ```
 
-域名要先解析到这台服务器，80 / 443 端口放行，建议先装好 Caddy。装完访问 `https://你的域名/screen.html`，后台口令会打印在屏幕上。
+域名要先解析到这台服务器，安全组放行 80 / 443。装完访问 `https://你的域名/screen.html`，后台口令会打印在屏幕上。
 
-脚本会安装 Node.js、把程序装到 `/opt/lucky-draw`、注册 systemd 服务。如果服务器装了 [Caddy](https://caddyserver.com/docs/install)，会自动配置反向代理和 https 证书；没装就只提示，你也可以用自己的 Nginx 反向代理到程序端口（需关闭代理缓冲，实时推送用的是 SSE）。
+脚本会安装 Node.js、把程序装到 `/opt/lucky-draw`、注册 systemd 服务。给了 `DOMAIN` 时：没有 Caddy 就从官方源自动安装，并配置反向代理和 https 证书；如果 80/443 已被 Nginx 等占用，则不装 Caddy，改为提示你用现有 Nginx 反向代理到程序端口（需关闭代理缓冲，实时推送用的是 SSE）。不给域名也能用，直接访问 `http://服务器IP:3210`。
 
 升级：`cd lucky-draw && git pull`，再运行一次同样的 `setup.sh` 命令，`data/` 和 `config.json` 会保留。
 
