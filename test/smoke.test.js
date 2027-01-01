@@ -68,3 +68,13 @@ test('后台配置签到接口：保存后立即启用，密钥留空不覆盖�
   assert.strictEqual(r.body.enabled, false);
   assert.strictEqual((await api('GET', '/api/providers', null, false)).status, 401);
 });
+test('风景 / 名画头像：素材可访问，签到记录所选图片', async () => {
+  const st = (await api('GET', '/api/state')).body;
+  assert.ok(st.scenery.length > 10 && st.art.length > 10, '应内置风景和名画');
+  assert.strictEqual((await fetch(BASE + st.art[0])).status, 200);
+  const img = 'data:image/jpeg;base64,' + Buffer.from(await (await fetch(BASE + st.art[0])).arrayBuffer()).toString('base64');
+  const r = await fetch(BASE + '/api/checkin', { method: 'POST', headers: { 'content-type': 'application/json', cookie: 'did=art-tester' }, body: JSON.stringify({ name: '名画君', avatar: img, pic: st.art[0] }) }).then(r => r.json());
+  assert.ok(r.ok);
+  const me = (await api('GET', '/api/state')).body.participants.find(p => p.id === r.id);
+  assert.strictEqual(me.pic, st.art[0]);
+});

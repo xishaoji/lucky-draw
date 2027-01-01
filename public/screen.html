@@ -402,7 +402,9 @@ function buildSphere() {
   }
   // 每人一块、随机位置；剩下的位置用风景照铺满（没有风景照时才重复头像）
   const order = tiles.map((_, i) => i).sort(() => Math.random() - .5);
-  const scnP = scn.slice().sort(() => Math.random() - .5).map((u, k) => ({ id: 'scn' + k, avatar: u, name: '', scenery: true }));
+  // 已被签到者选作头像的风景照不再当填充，免得同一张图一亮一暗
+  const used = new Set(ps.map(p => p.pic).filter(Boolean));
+  const scnP = scn.filter(u => !used.has(u)).sort(() => Math.random() - .5).map((u, k) => ({ id: 'scn' + k, avatar: u, name: '', scenery: true }));
   // 真人头像每人最多 4 块（人多时自然铺满，约 110 人以上全是真人）；其余位置才用风景照
   const MAXREP = 4, real = Math.min(tiles.length, shuffled.length * (scnP.length ? MAXREP : Infinity));
   order.forEach((ti, n) => { tiles[ti].p = n < real ? shuffled[n % shuffled.length] : scnP[(n - real) % scnP.length]; });

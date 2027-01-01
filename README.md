@@ -177,4 +177,7 @@ Node.js + Express，前端原生 HTML / Canvas，无构建步骤。实时同步�
 
 ## 许可
 
+内置图片：风景照来自 Unsplash（Unsplash License），名画来自芝加哥艺术博物馆公有领域馆藏（CC0），出处见 `seed/scenery/CREDITS.txt`、`seed/art/CREDITS.txt`。
+
+
 [MIT](LICENSE)

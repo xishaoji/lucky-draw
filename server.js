@@ -76,7 +76,7 @@ function broadcast(type, payload, only) {
   for (const c of clients) if (!only || c.role === only) c.res.write(msg);
 }
 const toScreens = (t, p) => broadcast(t, p, 'screen');
-const publicP = p => ({ id: p.id, name: p.name, avatar: p.avatar, source: p.source, dept: p.dept || '', at: p.checkedInAt || 0, inRoster: !!p.rosterKey });
+const publicP = p => ({ id: p.id, name: p.name, avatar: p.avatar, pic: p.pic || '', source: p.source, dept: p.dept || '', at: p.checkedInAt || 0, inRoster: !!p.rosterKey });
 
 // ---------- 签到入库 ----------
 async function saveAvatarFromUrl(url) {
@@ -103,12 +103,13 @@ function saveAvatarFromDataUrl(dataUrl) {
   return `/avatars/${f}`;
 }
 // key：同一人重复扫码只更新不重复（第三方用 openid/userid；自填用设备 cookie）
-function upsertParticipant({ key, name, avatar, source, dept, rosterKey }) {
+function upsertParticipant({ key, name, avatar, source, dept, rosterKey, pic }) {
   let p = db.participants.find(x => x.key === key);
-  if (p) Object.assign(p, { name, avatar: avatar || p.avatar, dept: dept || p.dept }, rosterKey ? { rosterKey } : {});
+  if (p) Object.assign(p, { name, avatar: avatar || p.avatar, dept: dept || p.dept, pic: avatar ? (pic || '') : p.pic }, rosterKey ? { rosterKey } : {});
   else {
     p = { id: id(), key, name, avatar, source, dept: dept || '', checkedInAt: Date.now() };
     if (rosterKey) p.rosterKey = rosterKey;
+    if (pic) p.pic = pic;
     db.participants.push(p);
   }
   save();
@@ -126,6 +127,10 @@ app.use('/bg', express.static(BG_DIR, { maxAge: '7d' }));
 const SCENERY_DIR = path.join(__dirname, 'seed', 'scenery');
 const SCENERY = fs.existsSync(SCENERY_DIR) ? fs.readdirSync(SCENERY_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/scenery/' + f) : [];
 app.use('/scenery', express.static(SCENERY_DIR, { maxAge: '30d' }));
+// 名画头像：芝加哥艺术博物馆公有领域馆藏（CC0），自填签到可选
+const ART_DIR = path.join(__dirname, 'seed', 'art');
+const ART = fs.existsSync(ART_DIR) ? fs.readdirSync(ART_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/art/' + f) : [];
+app.use('/art', express.static(ART_DIR, { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 // 微信 / 企业微信的域名校验文件（后台上传，放在数据目录，Docker 升级也不丢）
 const VERIFY_DIR = path.join(DATA_DIR, 'verify');
@@ -195,7 +200,8 @@ app.post('/api/checkin', (req, res) => {
     if (m[0].dept) dept = m[0].dept;
   }
   const avatar = saveAvatarFromDataUrl(req.body.avatar) || providers.initialsAvatar(name);
-  const p = upsertParticipant({ key, name, avatar, source: 'self', dept, rosterKey });
+  const pic = /^\/(scenery|art)\/[\w.-]+$/.test(String(req.body.pic || '')) ? req.body.pic : '';
+  const p = upsertParticipant({ key, name, avatar, source: 'self', dept, rosterKey, pic });
   res.json({ ok: true, id: p.id });
 });
 
@@ -216,7 +222,7 @@ app.get('/api/state', (req, res) => {
     round: roundPublic(),
     checkinUrl: `${baseUrl(req).url}/checkin`,
     urlOk: baseUrl(req).ok, urlFixed: !!FIXED_URL,
-    scenery: SCENERY,
+    scenery: SCENERY, art: ART,
     screen: screenState,
     providers: providers.list.map(p => ({ name: p.name, label: p.label, enabled: p.enabled(config) })),
   });

@@ -1,0 +1,36 @@
+名画来自芝加哥艺术博物馆（Art Institute of Chicago）公有领域馆藏，图片按 CC0 发布，可自由使用。
+
+a000.jpg  Claude Monet  《Water Lilies》  https://www.artic.edu/artworks/16568
+a001.jpg  Claude Monet  《Stacks of Wheat (End of Summer)》  https://www.artic.edu/artworks/64818
+a002.jpg  Claude Monet  《Cliff Walk at Pourville》  https://www.artic.edu/artworks/14620
+a003.jpg  Claude Monet  《Water Lily Pond》  https://www.artic.edu/artworks/87088
+a004.jpg  Claude Monet  《The Beach at Sainte-Adresse》  https://www.artic.edu/artworks/14598
+a005.jpg  Claude Monet  《Bordighera》  https://www.artic.edu/artworks/81537
+a006.jpg  Claude Monet  《Stacks of Wheat (End of Day, Autumn)》  https://www.artic.edu/artworks/14624
+a007.jpg  Claude Monet  《Branch of the Seine near Giverny (Mist)》  https://www.artic.edu/artworks/16564
+a008.jpg  Claude Monet  《On the Bank of the Seine, Bennecourt》  https://www.artic.edu/artworks/81539
+a009.jpg  Claude Monet  《Apples and Grapes》  https://www.artic.edu/artworks/16549
+a010.jpg  Vincent van Gogh  《The Bedroom》  https://www.artic.edu/artworks/28560
+a011.jpg  Vincent van Gogh  《The Poet's Garden》  https://www.artic.edu/artworks/14586
+a012.jpg  Vincent van Gogh  《Fishing in Spring, the Pont de Clichy》  https://www.artic.edu/artworks/109314
+a013.jpg  Vincent van Gogh  《Grapes, Lemons, Pears, and Apples》  https://www.artic.edu/artworks/64957
+a014.jpg  Vasily Kandinsky  《Improvisation No. 30 (Cannons)》  https://www.artic.edu/artworks/8991
+a015.jpg  Vasily Kandinsky  《Landscape with Two Poplars》  https://www.artic.edu/artworks/8980
+a016.jpg  Vasily Kandinsky  《Painting with Green Center》  https://www.artic.edu/artworks/8987
+a017.jpg  Vasily Kandinsky  《Houses at Murnau》  https://www.artic.edu/artworks/129849
+a018.jpg  Georges Seurat  《A Sunday on La Grande Jatte — 1884》  https://www.artic.edu/artworks/27992
+a019.jpg  Georges Seurat  《Oil Sketch for A Sunday on La Grande Jatte》  https://www.artic.edu/artworks/61616
+a020.jpg  Paul Cezanne  《The Basket of Apples》  https://www.artic.edu/artworks/111436
+a021.jpg  Paul Cezanne  《The Bay of Marseille, Seen from L'Estaque》  https://www.artic.edu/artworks/16487
+a022.jpg  Paul Cezanne  《Auvers, Panoramic View》  https://www.artic.edu/artworks/14556
+a023.jpg  Paul Cezanne  《The Vase of Tulips》  https://www.artic.edu/artworks/14561
+a024.jpg  Paul Cezanne  《The Plate of Apples》  https://www.artic.edu/artworks/65811
+a025.jpg  Paul Cezanne  《Montagne Sainte-Victoire》  https://www.artic.edu/artworks/20529
+a026.jpg  Katsushika Hokusai  《Under the Wave off Kanagawa》  https://www.artic.edu/artworks/24645
+a027.jpg  Katsushika Hokusai  《Cranes on snow-covered pine》  https://www.artic.edu/artworks/21720
+a028.jpg  Katsushika Hokusai  《Shower Below the Summit》  https://www.artic.edu/artworks/87008
+a029.jpg  Katsushika Hokusai  《Hara, Fifty-three Stations》  https://www.artic.edu/artworks/2914
+a030.jpg  Katsushika Hokusai  《Chrysanthemum and Horsefly》  https://www.artic.edu/artworks/25110
+a031.jpg  Paul Gauguin  《Mahana no atua (Day of the God)》  https://www.artic.edu/artworks/27943
+a032.jpg  Paul Gauguin  《Arlesiennes (Mistral)》  https://www.artic.edu/artworks/19339
+a033.jpg  Odilon Redon  《Still Life with Flowers》  https://www.artic.edu/artworks/110982
