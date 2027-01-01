@@ -1,6 +1,6 @@
-# 用法：改好下面三项，然后 docker compose up -d（会自动从 GHCR 拉取镜像，不用源码）
+# 用法：改一下后台口令，然后 docker compose up -d（会自动从 GHCR 拉取镜像，不用源码）
 # 升级：docker compose pull && docker compose up -d
-# 大屏 http://<PUBLIC_URL>/screen.html   后台 /admin.html
+# 电脑浏览器打开 http://<这台电脑的局域网IP>:3000/screen.html，签到二维码会自动用这个地址；后台 /admin.html
 services:
   lucky-draw:
     # 官方镜像，GitHub 测试通过后自动发布；想用源码自己构建，把这行换成 build: .
@@ -10,9 +10,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # 手机扫码要能打开的地址：局域网填 http://本机IP:3000，有域名填 https://你的域名
-      PUBLIC_URL: "http://192.168.1.10:3000"
       ADMIN_PASSWORD: "请改成你的后台口令"
+      # 可选：手机扫码打开的地址。不填会自动用打开大屏的地址；有域名时填 https://你的域名
+      # PUBLIC_URL: "https://draw.example.com"
       TITLE: "年会抽奖"
     volumes:
       # 签到、中奖、头像、音乐、归档都在这里，升级或重建容器不会丢

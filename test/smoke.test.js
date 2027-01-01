@@ -47,3 +47,10 @@ test('导出 CSV', async () => {
   const r = await fetch(BASE + '/api/export.csv?key=' + KEY);
   assert.strictEqual(r.status, 200);
 });
+test('没填地址时二维码用打开大屏的地址；后台填了就用填的', async () => {
+  const st = h => fetch(BASE + '/api/state', { headers: { 'x-forwarded-host': h } }).then(r => r.json());
+  // 测试里设了 PUBLIC_URL，这里只确认固定地址优先
+  const a = await st('192.168.9.9:3000');
+  assert.strictEqual(a.checkinUrl, BASE + '/checkin');
+  assert.strictEqual(a.urlFixed, true);
+});

@@ -118,6 +118,8 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 #keys{position:fixed;top:1.4vh;right:2vh;z-index:5;font-size:1.2vh;color:var(--text-3);letter-spacing:.05em}
 #notice{position:fixed;left:50%;top:33vh;z-index:30;padding:1.4vh 3vh;font-size:2.2vh;color:#fff;opacity:0;transform:translate(-50%,1vh);transition:opacity .3s,transform .3s;pointer-events:none;white-space:nowrap}
 #notice.show{opacity:1;transform:translate(-50%,0)}
+#urlWarn{position:fixed;left:50%;top:6vh;transform:translateX(-50%);z-index:31;padding:1.2vh 2.6vh;font-size:1.8vh;color:#ffd58a;white-space:nowrap}
+#urlWarn.hidden{display:none}
 </style>
 </head><body>
 <div class="aurora" id="stageBg" data-bg="graphite"><i></i><i></i><i></i><i></i><div id="bgImg"></div></div>
@@ -130,6 +132,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <div id="count" class="glass"><b id="num">0</b><span>已签到</span></div>
 <div id="slogan" class="glass pill gold-text"></div>
 <div id="notice" class="glass pill"></div>
+<div id="urlWarn" class="glass pill hidden">现在用 localhost 打开，手机扫不了码 · 请用电脑的局域网地址打开大屏（如 http://192.168.x.x:3000），或在后台填手机访问地址</div>
 <div id="hintKoi" class="glass pill hidden">拿出手机 · 狂点为抽奖球加速</div>
 <div id="cheer" class="hidden"></div>
 <div id="countdown"></div>
@@ -1086,6 +1089,8 @@ let firstLoad = true, lastLogoKey = '', firstMusic = true;
 async function load(newId) {
   S = await (await fetch('/api/state')).json();
   $('title').textContent = S.title; document.title = S.title; $('num').textContent = S.participants.length;
+  $('urlWarn').classList.toggle('hidden', !!S.urlOk || PREVIEW);
+  { const q = document.querySelector('#qr img'), u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if (q.getAttribute('src') !== u) q.setAttribute('src', u); }
   S.participants.forEach(img);
   { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; }
   const lk = (S.settings.logoText || '') + '|' + (S.settings.logoImage || '');

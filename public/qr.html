@@ -23,7 +23,7 @@ h1{margin:0;font-size:5.2vh;font-weight:700;letter-spacing:.3em;padding-left:.3e
 <div class="bg"></div>
 <div class="wrap" id="wrap">
   <div><h1 id="title">年会抽奖</h1><div class="sub" id="slogan"></div></div>
-  <div class="card glass"><div class="code"><img src="/api/qr.svg" alt="签到二维码"></div></div>
+  <div class="card glass"><div class="code"><img id="qrImg" src="/api/qr.svg" alt="签到二维码"></div></div>
   <div class="tip" id="tip">手机扫码签到</div>
   <div class="count">已签到<b id="num">0</b>人</div>
 </div>
@@ -37,7 +37,8 @@ async function load() {
   $('num').textContent = S.participants.length;
   const open = S.settings.checkinOpen !== false;
   $('wrap').classList.toggle('closed', !open);
-  $('tip').textContent = open ? '手机扫码签到' : '签到已结束';
+  $('tip').textContent = open ? (S.urlOk ? '手机扫码签到' : '⚠ 现在用 localhost 打开，手机扫不了，请用电脑的局域网地址打开本页') : '签到已结束';
+  { const u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if ($('qrImg').getAttribute('src') !== u) $('qrImg').setAttribute('src', u); }
 }
 load();
 const es = new EventSource('/api/events?role=screen');

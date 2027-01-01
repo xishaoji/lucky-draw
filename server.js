@@ -17,7 +17,10 @@ function lanIp() {
   for (const list of Object.values(require('os').networkInterfaces())) for (const n of list || []) if (n.family === 'IPv4' && !n.internal && !/^(169\.254|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\./.test(n.address)) return n.address;
   return 'localhost';
 }
-config.publicUrl = (config.publicUrl || process.env.PUBLIC_URL || `http://${lanIp()}:${config.port}`).replace(/\/$/, '');
+// 手机访问地址：config.json / PUBLIC_URL 填了就用它；没填就自动判断（见 baseUrl）
+const FIXED_URL = (config.publicUrl || process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const IN_DOCKER = fs.existsSync('/.dockerenv') || process.env.IN_DOCKER === '1';
+config.publicUrl = FIXED_URL || `http://${lanIp()}:${config.port}`;
 config.adminPassword = config.adminPassword || process.env.ADMIN_PASSWORD || 'admin';
 config.title = config.title || process.env.TITLE || '年会抽奖';
 
@@ -37,6 +40,23 @@ fs.mkdirSync(BG_DIR, { recursive: true });
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
 let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
 if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
+// 没填地址时：后台「手机访问地址」> 这次请求用的地址（不是 localhost）> 本机局域网 IP（Docker 里拿不到）> 之前见过的局域网/域名地址
+const isLoop = h => /^(localhost|127\.|\[?::1\]?|0\.0\.0\.0)/i.test(h || '');
+function reqOrigin(req) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http')).split(',')[0].trim();
+  return host ? `${proto}://${host}` : '';
+}
+function baseUrl(req) {
+  if (FIXED_URL) return { url: FIXED_URL, ok: true };
+  const manual = (db.settings.publicUrl || '').trim().replace(/\/$/, '');
+  if (manual) return { url: manual, ok: true };
+  const o = req ? reqOrigin(req) : '';
+  if (o && !isLoop(new URL(o).hostname)) { if (db.settings.seenUrl !== o) { db.settings.seenUrl = o; save(); } return { url: o, ok: true }; }
+  if (!IN_DOCKER && lanIp() !== 'localhost') return { url: `http://${lanIp()}:${config.port}`, ok: true };
+  if (db.settings.seenUrl) return { url: db.settings.seenUrl, ok: true };
+  return { url: o || config.publicUrl, ok: false };
+}
 let saveTimer = null;
 function save() {
   clearTimeout(saveTimer);
@@ -128,7 +148,7 @@ app.get('/checkin', (req, res) => {
   if (p) {
     const state = id();
     res.setHeader('Set-Cookie', `ld_state=${state}; Path=/; Max-Age=600; SameSite=Lax`);
-    return res.redirect(p.authorizeUrl(config, `${config.publicUrl}/auth/${p.name}/callback`, state));
+    return res.redirect(p.authorizeUrl(config, `${baseUrl(req).url}/auth/${p.name}/callback`, state));
   }
   deviceId(req, res);
   res.sendFile(path.join(__dirname, 'public', 'checkin.html'));
@@ -143,7 +163,7 @@ app.get('/auth/:provider/callback', async (req, res) => {
   if (req.query.state && getCookie(req, 'ld_state') && req.query.state !== getCookie(req, 'ld_state'))
     return res.status(400).send('state 校验失败，请重新扫码');
   try {
-    const u = await p.fetchUser(config, code, `${config.publicUrl}/auth/${p.name}/callback`);
+    const u = await p.fetchUser(config, code, `${baseUrl(req).url}/auth/${p.name}/callback`);
     const avatar = (u.avatar ? await saveAvatarFromUrl(u.avatar) : null) || providers.initialsAvatar(u.name || '匿名');
     const person = upsertParticipant({ key: `${p.name}:${u.uid}`, name: u.name || '匿名', avatar, source: p.name, dept: u.dept });
     res.redirect(`/done.html?id=${person.id}`);
@@ -190,14 +210,15 @@ app.get('/api/state', (req, res) => {
     winners: db.winners,
     settings: db.settings,
     round: roundPublic(),
-    checkinUrl: `${config.publicUrl}/checkin`,
+    checkinUrl: `${baseUrl(req).url}/checkin`,
+    urlOk: baseUrl(req).ok, urlFixed: !!FIXED_URL,
     scenery: SCENERY,
     screen: screenState,
     providers: providers.list.map(p => ({ name: p.name, label: p.label, enabled: p.enabled(config) })),
   });
 });
 app.get('/api/qr.svg', async (req, res) => {
-  res.type('image/svg+xml').send(await QRCode.toString(`${config.publicUrl}/checkin`, { type: 'svg', margin: 1 }));
+  res.set('Cache-Control', 'no-store'); res.type('image/svg+xml').send(await QRCode.toString(`${baseUrl(req).url}/checkin`, { type: 'svg', margin: 1 }));
 });
 app.get('/api/events', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
@@ -538,10 +559,15 @@ app.get('/api/export.csv', admin, (req, res) => {
 });
 
 app.listen(config.port, () => {
-  console.log(`抽奖服务已启动 ${config.publicUrl}`);
-  console.log(`  大屏：${config.publicUrl}/screen.html   后台：${config.publicUrl}/admin.html   签到：${config.publicUrl}/checkin`);
-  console.log(`  本机大屏也可以直接打开 http://localhost:${config.port}/screen.html`);
-  if (fs.existsSync('/.dockerenv') && !process.env.PUBLIC_URL && !(fs.existsSync(CONFIG_FILE) && JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')).publicUrl)) console.log('  ⚠ 在 Docker 里运行请设置 PUBLIC_URL（如 http://192.168.1.10:3000），否则手机扫码打不开');
+  if (IN_DOCKER && !FIXED_URL) {
+    console.log(`抽奖服务已启动（容器端口 ${config.port}）`);
+    console.log(`  在电脑浏览器打开 http://<这台电脑的局域网IP>:<映射端口>/screen.html 即可，二维码会自动用这个地址`);
+    console.log(`  用 localhost 打开时手机扫不了码，大屏和后台会提示；也可以在后台「设置与接口」里填手机访问地址`);
+  } else {
+    console.log(`抽奖服务已启动 ${config.publicUrl}`);
+    console.log(`  大屏：${config.publicUrl}/screen.html   后台：${config.publicUrl}/admin.html   签到：${config.publicUrl}/checkin`);
+    console.log(`  本机大屏也可以直接打开 http://localhost:${config.port}/screen.html`);
+  }
   if (config.adminPassword === 'admin') console.log('  ⚠ 后台口令还是默认的 admin，请在 config.json 里修改');
   console.log('  已启用接口：', ['self', ...providers.list.filter(p => p.enabled(config)).map(p => p.name)].join(', '));
 });

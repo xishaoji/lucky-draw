@@ -290,7 +290,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <div class="card">
         <h3>大屏</h3>
         <div class="setting"><div><div class="t">打开大屏直接进抽奖球</div><div class="s">关闭时先显示签到墙</div></div><label class="switch"><input type="checkbox" id="sStage" onchange="setS()"><span></span></label></div>
-        <div class="setting"><div><div class="t">签到二维码</div><div class="s"><code id="ckUrl"></code></div></div><div class="qrbox"><img src="/api/qr.svg" alt=""></div></div>
+        <div class="setting"><div><div class="t">签到二维码</div><div class="s"><code id="ckUrl"></code><div id="urlWarnA" style="color:#f0b45a;margin-top:4px;display:none">现在是用 localhost 打开的，手机扫不了。请用电脑的局域网地址（如 http://192.168.x.x:3000）打开大屏，或在下面填手机访问地址</div></div></div><div class="qrbox"><img id="ckQr" src="/api/qr.svg" alt=""></div></div>
+        <div class="setting" id="pubRow"><div><div class="t">手机访问地址</div><div class="s">一般不用填：会自动用打开大屏的地址。有域名或自动地址不对时填，如 https://draw.example.com</div></div><div class="row"><input class="input" id="pubUrl" style="width:220px" placeholder="自动"><button class="btn sm" onclick="savePub()">保存</button></div></div>
         <div class="setting"><div><div class="t">快捷键</div><div class="s">空格 开始/停 · R 揭幕 · M 签到墙/抽奖球 · S 音乐 · L 名单 · H 隐藏控制条 · F 全屏</div></div></div>
       </div>
     </div>
@@ -447,6 +448,10 @@ async function load() {
   if (document.activeElement !== $('slogan')) $('slogan').value = S.settings.slogan || '';
   $('logoState').textContent = S.settings.logoImage ? '已上传 Logo 图（优先于文字）' : '透明背景 PNG 最佳，深色部分会被头像铺满';
   $('ckUrl').textContent = S.checkinUrl;
+  $('urlWarnA').style.display = S.urlOk ? 'none' : 'block';
+  $('pubRow').style.display = S.urlFixed ? 'none' : '';
+  if (document.activeElement !== $('pubUrl')) $('pubUrl').value = S.settings.publicUrl || '';
+  { const u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if ($('ckQr').getAttribute('src') !== u) $('ckQr').setAttribute('src', u); }
   $('provs').innerHTML = `<div class="prov"><div><span class="dot on"></span>自填头像昵称</div><span class="tag">默认 · 已启用</span></div>` + S.providers.map(p => `<div class="prov"><div><span class="dot ${p.enabled ? 'on' : ''}"></span>${p.label}</div><span class="tag">${p.enabled ? '已启用' : '未配置'}</span></div>`).join('');
   route();
 }
@@ -556,6 +561,7 @@ async function upBg(blob) {
   if (!r.ok) return toast('上传失败'); toast(blob ? '背景已更换' : '已切回内置背景'); load();
 }
 const setS = () => api('/api/settings', 'PUT', { checkinOpen: $('sOpen').checked, allowRepeatWin: $('sRepeat').checked, stage: $('sStage').checked ? 'draw' : 'mosaic' }).then(() => toast('已保存'));
+const savePub = () => { let v = $('pubUrl').value.trim().replace(/\/+$/, ''); if (v && !/^https?:\/\//i.test(v)) v = 'http://' + v; api('/api/settings', 'PUT', { publicUrl: v }).then(() => { toast(v ? '已保存，二维码已更新' : '已改回自动'); load(); }); };
 const saveLogo = () => api('/api/settings', 'PUT', { title: $('evTitle').value.trim(), logoText: $('logoText').value.trim() || '2027', slogan: $('slogan').value.trim() }).then(() => { toast('已保存'); load(); });
 $('logoFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => api('/api/logo', 'POST', { image: r.result }).then(() => { toast('Logo 已上传'); load(); }); r.readAsDataURL(f); };
 const clearLogo = () => api('/api/logo', 'POST', {}).then(load);

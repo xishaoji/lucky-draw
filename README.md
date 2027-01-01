@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.sh
 |---|---|
 | `title` | 默认活动标题（后台「大屏与 Logo」里也能改） |
 | `port` | 端口，默认 3000 |
-| `publicUrl` | 大屏二维码指向的地址。留空 = 自动用本机局域网 IP；部署到服务器后填 `https://你的域名` |
+| `publicUrl` | 大屏二维码指向的地址。留空 = 自动用打开大屏的地址（localhost 打开时退回本机局域网 IP）；部署到服务器后填 `https://你的域名`，也可以在后台「手机访问地址」里填 |
 | `adminPassword` | 后台口令 |
 | `wechat` / `wecom` / `feishu` / `dingtalk` | 可选的授权签到接口，见下文 |
 
@@ -86,8 +86,8 @@ curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.sh
 只要一个 `docker-compose.yml`（仓库里那份），放进任意空目录：
 
 ```bash
-# 1. 打开 docker-compose.yml，改 PUBLIC_URL（手机能打开的地址）、ADMIN_PASSWORD、TITLE
-# 2. 拉取并启动
+# 1. 打开 docker-compose.yml，改 ADMIN_PASSWORD（后台口令）
+# 2. 拉取并启动，然后在电脑浏览器打开 http://<这台电脑的局域网IP>:3000/screen.html
 docker compose up -d
 # 查看日志 / 停止
 docker compose logs -f
@@ -98,13 +98,13 @@ docker compose down
 
 ```bash
 docker run -d --name lucky-draw --restart unless-stopped -p 3000:3000 \
-  -e PUBLIC_URL=http://192.168.1.10:3000 -e ADMIN_PASSWORD=你的口令 -e TITLE=年会抽奖 \
+  -e ADMIN_PASSWORD=你的口令 -e TITLE=年会抽奖 \
   -v "$PWD/data:/data" ghcr.io/xishaoji/lucky-draw:latest
 ```
 
 - 镜像标签：`latest` 是 main 分支最新版；每次提交还有短提交号标签（如 `sha-772e284`）；打 `v1.2.0` tag 时发布 `1.2.0` 和 `1.2`，正式场合建议固定版本号
 - 所有数据（签到、中奖、头像、音乐、背景、归档）在挂载的 `./data` 目录里，删容器、升级镜像都不会丢
-- 容器里拿不到本机局域网 IP，**PUBLIC_URL 一定要填**，否则二维码地址不对
+- 签到二维码自动用**打开大屏的地址**：用局域网 IP 或域名打开就行；用 localhost 打开时手机扫不了，大屏和后台会提示。有域名或自动地址不对时，在后台「设置与接口 → 手机访问地址」填，或设环境变量 `PUBLIC_URL`
 - 要接企业微信、飞书等签到接口：把 `config.json` 放进 `./data/`，重启容器生效（文件里的值优先于环境变量）
 - 升级：`docker compose pull && docker compose up -d`
 - 想用源码自己构建：把 compose 里的 `image:` 换成 `build: .`，再 `docker compose up -d --build`
