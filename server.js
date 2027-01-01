@@ -262,35 +262,40 @@ let round = null; // { id, prizeId, mode, phase: running|revealed, winners:[pid]
 function roundPublic() {
   if (!round) return { phase: 'idle' };
   const prize = db.prizes.find(x => x.id === round.prizeId) || {};
-  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: { name: prize.name, gift: prize.gift } };
+  const r = { id: round.id, phase: round.phase, mode: round.mode, prize: round.multi ? { name: '头像消消乐', gift: '' } : { name: prize.name, gift: prize.gift } };
   if (round.phase === 'revealed') r.winners = round.winners.map(id => Object.assign(publicP(db.participants.find(p => p.id === id) || {}), round.assign ? { prize: prizeBrief(round.assign[id]) } : {}));
   return r;
 }
 const MATCH_MAX = 20;
 const prizeBrief = pid => { const z = db.prizes.find(x => x.id === pid) || {}; return { id: z.id, name: z.name || '', gift: z.gift || '' }; };
-// 消消乐：所有可抽的人上屏，特效逐步淘汰，留下的 n 人（≤20）都得这个奖项
+// 消消乐：所有消消乐奖项的剩余名额一起抽（按奖项顺序取，一局最多 20 个），留下的人揭晓时随机分到这些名额
 const MODE_CAP = m => m === 'race' ? 3 : m === 'match' ? MATCH_MAX : 10;
 const modeOf = m => ['race', 'match'].includes(m) ? m : 'sphere';
-function startMatch(prize, left, req, res) {
-  const n = Math.max(1, Math.min(Number(req.body.n) || prize.perDraw || MATCH_MAX, MATCH_MAX, left));
+function matchSlots() { const out = []; for (const z of db.prizes) { if (modeOf(z.mode) !== 'match') continue; const left = z.count - db.winners.filter(w => w.prizeId === z.id).length; for (let i = 0; i < left; i++) out.push(z.id); } return out; }
+function startMatch(req, res) {
+  const all = matchSlots(); if (!all.length) return res.status(400).json({ error: '消消乐奖项已全部抽完' });
+  const n = Math.max(1, Math.min(Number(req.body.n) || MATCH_MAX, MATCH_MAX, all.length));
   const pool = eligible();
   if (pool.length <= n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人，本局留 ${n} 人）` });
   const everyone = pool.slice(), picked = [];
   for (let i = 0; i < n; i++) picked.push(pool.splice(crypto.randomInt(pool.length), 1)[0]);
-  const assign = Object.fromEntries(picked.map(p => [p.id, prize.id]));
-  round = { id: id(), prizeId: prize.id, mode: 'match', phase: 'running', winners: picked.map(p => p.id), finalists: everyone.map(p => p.id), assign };
+  const slots = all.slice(0, n);
+  for (let i = slots.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  const assign = Object.fromEntries(picked.map((p, i) => [p.id, slots[i]]));
+  round = { id: id(), prizeId: slots[0], mode: 'match', phase: 'running', winners: picked.map(p => p.id), finalists: everyone.map(p => p.id), assign, multi: new Set(slots).size > 1 };
   cheer.feed = 0; cheer.depts = {};
   broadcast('round', roundPublic());
-  res.json({ round: { ...roundPublic(), winners: picked.map(p => ({ ...publicP(p), prize: prizeBrief(prize.id) })), finalists: everyone.map(publicP) } });
+  res.json({ round: { ...roundPublic(), winners: picked.map(p => ({ ...publicP(p), prize: prizeBrief(assign[p.id]) })), finalists: everyone.map(publicP) } });
 }
 app.post('/api/round/start', admin, (req, res) => {
+  if (req.body.mode === 'match') return startMatch(req, res);
   // 上一轮没揭晓（大屏刷新等）直接作废，结果只在揭晓时入库
   const prize = db.prizes.find(x => x.id === req.body.prizeId);
   if (!prize) return res.status(400).json({ error: '请选择奖项' });
   const left = prize.count - db.winners.filter(w => w.prizeId === prize.id).length;
   const mode = modeOf(prize.mode);
   if (left <= 0) return res.status(400).json({ error: '该奖项已抽完' });
-  if (mode === 'match') return startMatch(prize, left, req, res);
+  if (mode === 'match') return startMatch(req, res);
   const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, MODE_CAP(mode));
   const pool = eligible();
   if (pool.length < n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人）` });
@@ -480,7 +485,8 @@ app.post('/api/reset', admin, (req, res) => {
 });
 // 一键彩排：清掉上次测试数据和全部中奖，生成 50 个测试签到，换成彩排奖项
 const REHEARSAL_PRIZES = [
-  { name: '幸运奖', gift: '红包 188 元', count: 20, mode: 'match' },
+  { name: '幸运奖', gift: '红包 188 元', count: 12, mode: 'match' },
+  { name: '惊喜奖', gift: '蓝牙耳机一副', count: 8, mode: 'match' },
   { name: '三等奖', gift: 'iWatch 一台', count: 30, mode: 'sphere' },
   { name: '二等奖', gift: '创维 75 寸电视一台', count: 8, mode: 'sphere' },
   { name: '一等奖', gift: '最新 iPhone 手机一部', count: 6, mode: 'sphere' },

@@ -1001,6 +1001,7 @@ function nextOpenPrize(S, curId) {
 function curPrize() { return S.prizes.find(p => p.id === $('prize').value); }
 const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐' }, modeName = m => MODE_NAME[m] || '抽奖球';
 const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : 10;
+const matchLeft = () => S.prizes.filter(z => z.mode === 'match').reduce((a, z) => a + Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), 0);
 function renderDock() {
   const sel = $('prize'), cur = sel.value;
   sel.innerHTML = S.prizes.map(p => { const won = S.winners.filter(w => w.prizeId === p.id).length;
@@ -1030,11 +1031,11 @@ function stepUi() { const i = $('n'); $('nMinus').disabled = +i.value <= 1; $('n
 $('nMinus').onclick = () => stepN(-1); $('nPlus').onclick = () => stepN(1); $('n').oninput = stepUi;
 function updateLeft() {
   const p = curPrize(); if (!p) { $('left').textContent = ''; return ddRender(); }
-  const left = p.count - S.winners.filter(w => w.prizeId === p.id).length;
+  const left = p.mode === 'match' ? matchLeft() : p.count - S.winners.filter(w => w.prizeId === p.id).length;
   $('left').textContent = left > 0 ? `剩 ${left} 名` : '已抽完';
   const cap = Math.min(modeCap(p.mode), left);
   // 换奖项（或改了每次人数）时，本轮人数自动填成奖项设置的“每次抽”
-  const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('n').value = p.perDraw || 1; }
+  const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('n').value = p.mode === 'match' ? Math.min(20, left) : (p.perDraw || 1); }
   $('n').max = Math.max(cap, 1); if (+$('n').value > cap) $('n').value = Math.max(cap, 1);
   stepUi(); ddRender();
 }
@@ -1048,7 +1049,7 @@ async function api(path, body) {
 const MF = { loaded: false, on: false, done: false, pending: null };
 function matchPost(m) { $('matchFrame').contentWindow.postMessage(m, location.origin); }
 async function startMatch(p) {
-  let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
+  let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy'); MF.on = true; MF.done = false;
   $('dock').classList.add('dim'); $('matchFrame').classList.add('show'); Music.play('draw');
   const msg = { type: 'match', finalists: roundData.finalists, winners: roundData.winners, fx: S.settings.matchFx || 'mix' };
