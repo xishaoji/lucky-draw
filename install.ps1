@@ -1,15 +1,17 @@
-﻿# 年会签到抽奖 · Windows 一键安装
+# 年会签到抽奖 · Windows 一键安装
 # 一行远程安装（自动下载最新版到 用户目录\lucky-draw），在 PowerShell 里执行：
 #   irm https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.ps1 | iex
-# 已下载项目时：在项目文件夹里右键「在终端中打开」，执行：
-#   powershell -ExecutionPolicy Bypass -File .\install.ps1
+# 已下载项目时：双击项目文件夹里的 install.cmd
+# 文件不带 BOM（带 BOM 时 irm | iex 会报错），install.cmd 按 UTF-8 读入执行，中文不会乱码
 # 做的事：（下载代码）→ 检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $Repo = 'xishaoji/lucky-draw'; $Branch = 'main'
 
 # 不在项目文件夹里（比如 irm | iex）：先下载代码；已装过就只更新代码，签到数据和 config.json 保留
-if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'server.js'))) {
+if ($env:LUCKY_DRAW_LOCAL -and (Test-Path (Join-Path $env:LUCKY_DRAW_LOCAL 'server.js'))) {
+  $Root = $env:LUCKY_DRAW_LOCAL.TrimEnd('\')  # install.cmd 传入的项目目录
+} elseif ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'server.js'))) {
   $Root = $PSScriptRoot
 } else {
   $Root = if ($env:LUCKY_DRAW_DIR) { $env:LUCKY_DRAW_DIR } else { Join-Path $HOME 'lucky-draw' }
