@@ -4,14 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>头像消消乐</title>
+<link rel="stylesheet" href="/glass.css">
 <style>
+  #modal{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;opacity:0;pointer-events:none;transition:opacity .6s;background:radial-gradient(ellipse at center,rgba(7,6,15,.35),rgba(7,6,15,.85));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  #modal.show{opacity:1;pointer-events:auto}
+  #modal .label{font-size:2vh;letter-spacing:.6em;color:var(--text-2);margin-bottom:1.2vh}
+  #modal .prize{font-size:5vh;font-weight:700;letter-spacing:.2em;margin-bottom:4vh}
+  #modal .grid{display:flex;flex-wrap:wrap;justify-content:center;gap:2.6vh;max-width:88vw}
+  .win{padding:3vh 3vh 2.4vh;text-align:center;opacity:0;transform:translateY(4vh) scale(.9);transition:all .8s cubic-bezier(.2,1.2,.3,1)}
+  #modal.show .win{opacity:1;transform:none}
+  .win .ring{display:inline-block;border-radius:50%;padding:.5vh;background:conic-gradient(from 0deg,#fff,rgba(255,255,255,.2),#cfe3ff,rgba(255,255,255,.2),#fff);animation:spin 6s linear infinite;box-shadow:0 0 80px rgba(255,255,255,.35)}
+  .win .ring img{display:block;border-radius:50%;object-fit:cover;border:.5vh solid #0c0a18;animation:spin 6s linear infinite reverse}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .win .n{margin-top:2vh;font-weight:700;letter-spacing:.08em}
+  .win .pz{margin-top:1vh;font-weight:700;letter-spacing:.15em;color:var(--text-2);transition:color .3s}
+  .win .pz.done{color:transparent}
+  .win .gf{margin-top:.5vh;color:var(--text-2);letter-spacing:.1em;opacity:0;transition:opacity .5s}
+  .win .gf.done{opacity:1}
+  #modal .tip{position:absolute;bottom:4vh;color:var(--text-3);font-size:1.5vh;letter-spacing:.2em}
   html,body{margin:0;height:100%;background:#05060b;overflow:hidden;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff}
-  canvas{display:block;width:100vw;height:100vh}
+  canvas{display:block;width:100vw;height:100vh;position:relative}
+  body.rv canvas{z-index:30;pointer-events:none}
+  body.rv{background:#05060b}
   #hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);font-size:13px;color:rgba(255,255,255,.34);letter-spacing:.08em;pointer-events:none;white-space:nowrap}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="modal"><div class="label">恭 喜</div><div class="prize gold-text" id="mPrize"></div><div class="grid" id="mGrid"></div><div class="tip">按 R 重来</div></div>
 <div id="hint">空格 / 点击：开始 · R：重来 · ?fx=laser / blade / ribbon / meteor / mix / match · 预览模式，结果不记入</div>
 <script>
 const cv = document.getElementById('c'), x = cv.getContext('2d');
@@ -66,24 +86,25 @@ async function load() {
 
 // 糖果框头像贴图（128px 缓存）
 function sprite(p) {
-  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
   const rr = (x0, y0, w, h, r) => { g.beginPath(); g.roundRect(x0, y0, w, h, r); };
-  const m = 3, im = img[p.id];
-  g.save(); rr(m, m, N - 2 * m, N - 2 * m, 26); g.clip();
+  const m = 5, im = img[p.id];
+  g.save(); rr(m, m, N - 2 * m, N - 2 * m, 52); g.clip();
   if (im && im.naturalWidth) { const s = Math.max((N - 2 * m) / im.naturalWidth, (N - 2 * m) / im.naturalHeight); g.drawImage(im, N / 2 - im.naturalWidth * s / 2, N / 2 - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); }
-  else { g.fillStyle = '#2a2d3a'; g.fillRect(0, 0, N, N); g.fillStyle = '#fff'; g.font = '600 44px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name.slice(-2), N / 2, N / 2); }
+  else { g.fillStyle = '#2a2d3a'; g.fillRect(0, 0, N, N); g.fillStyle = '#fff'; g.font = '600 88px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(p.name.slice(-2), N / 2, N / 2); }
   // 玻璃高光：上亮下暗
   const sh = g.createLinearGradient(0, 0, 0, N); sh.addColorStop(0, 'rgba(255,255,255,.16)'); sh.addColorStop(0.45, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.14)');
   g.fillStyle = sh; g.fillRect(0, 0, N, N);
   g.restore();
   // 淡淡的白色玻璃边
-  g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 2; rr(m + 1, m + 1, N - 2 * m - 2, N - 2 * m - 2, 25); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = 3; rr(m + 1, m + 1, N - 2 * m - 2, N - 2 * m - 2, 50); g.stroke();
   const eg = g.createLinearGradient(0, 0, N, N); eg.addColorStop(0, 'rgba(255,255,255,.45)'); eg.addColorStop(0.35, 'rgba(255,255,255,0)');
-  g.strokeStyle = eg; g.lineWidth = 1.5; rr(m + 3, m + 3, N - 2 * m - 6, N - 2 * m - 6, 23); g.stroke();
+  g.strokeStyle = eg; g.lineWidth = 2.5; rr(m + 4, m + 4, N - 2 * m - 8, N - 2 * m - 8, 47); g.stroke();
   return c;
 }
 
 // ---------- 布局 ----------
+const revealVh = n => n === 1 ? 34 : n <= 3 ? 24 : n <= 6 ? 18 : n <= 10 ? 13 : 9; // 与抽奖球揭晓卡片同一套尺寸
 function area(final) { return final ? { x: W * 0.08, y: H * 0.2, w: W * 0.84, h: H * 0.6 } : { x: W * 0.05, y: H * 0.15, w: W * 0.9, h: H * 0.78 }; }
 function relayout(instant, final) {
   const n = alive.length, A = area(final);
@@ -101,7 +122,7 @@ function relayout(instant, final) {
     for (let c = 0; c < cnt; c++) {
       const t = order[k++]; t.row = r; t.col = c; cells[r][Math.floor(c + off)] = t;
       t.fx = t.x; t.fy = t.y; t.fs = t.s; t.fall = false; t.vy = 0;
-      t.tx = grid.ox + (c + off + 0.5) * size; t.ty = grid.oy + (r + 0.5) * size; t.ts = size * (final ? 0.62 : 0.9);
+      t.tx = grid.ox + (c + off + 0.5) * size; t.ty = grid.oy + (r + 0.5) * size; t.ts = Math.min(size * (final ? 0.62 : 0.9), H * revealVh(K) / 100);
       if (instant) { t.x = t.tx; t.y = t.ty; t.s = t.ts; }
     }
   }
@@ -494,10 +515,9 @@ function frame(now) {
   }
 
   // 绘制
-  x.drawImage(bg, 0, 0, W, H);
-  drawHUD(now);
   const fin = S.phase === 'done';
-  for (const t of tiles) {
+  if (S.modal) x.clearRect(0, 0, W, H); else { x.drawImage(bg, 0, 0, W, H); drawHUD(now); }
+  if (!S.modal) for (const t of tiles) {
     if (t.st === 'alive') {
       let glow = 0, sc = 1;
       if (S.phase === 'scan' && S.scan.cur === t) { glow = 1; sc = 1.08; }
@@ -511,27 +531,38 @@ function frame(now) {
       const e = (now - t.t) / 1000; if (e < 0.22) drawTile(t, now, 1.1 + e * 2, 1 - e * 4, 1 - e / 0.22);
     }
   }
-  // 揭晓：奖项随机绑定，逐个滚动停住
-  if (fin) alive.forEach((t, i) => {
-    const e = (now - S.revealT) / 1000 - i * 0.55;
-    const s = t.s, nameY = t.y + s * 0.62, pillY = t.y - s * 0.62;
-    x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillStyle = '#fff'; x.font = `600 ${clamp(s * 0.15, 12, 30)}px system-ui`; x.fillText(t.p.name, t.x, nameY);
-    if (e < 0) return;
-    const k = clamp(e / 1.6, 0, 1), done = k >= 1;
-    const names = [...new Set(slots.map(q => q.name))];
-    const label = done ? t.prize.name : names[(Math.floor(easeOut(k) * 16) + i) % names.length];
-    if (done && !t.dinged) { t.dinged = true; ding(); for (let j = 0; j < 24; j++) { const a = Math.random() * 6.28, v = s * (2 + Math.random() * 3); parts.push({ x: t.x, y: t.y - s * 0.3, vx: Math.cos(a) * v, vy: Math.sin(a) * v - s * 3, r: s * 0.03, c: COL[j % 6][0], life: 1.2, t: now, star: j % 3 === 0 }); } }
-    const w = Math.max(70, s * 0.85), h = Math.max(22, s * 0.2);
-    x.fillStyle = done ? 'rgba(255,214,120,.18)' : 'rgba(255,255,255,.08)'; x.strokeStyle = done ? 'rgba(255,214,120,.8)' : 'rgba(255,255,255,.25)'; x.lineWidth = 1.5;
-    x.beginPath(); x.roundRect(t.x - w / 2, pillY - h / 2, w, h, h / 2); x.fill(); x.stroke();
-    x.fillStyle = done ? '#ffd98a' : 'rgba(255,255,255,.8)'; x.font = `700 ${h * 0.56}px system-ui`; x.fillText(label, t.x, pillY + 1);
-    if (done && t.prize.gift) { x.fillStyle = 'rgba(255,217,138,.75)'; x.font = `${Math.max(11, h * 0.4)}px system-ui`; x.fillText(t.prize.gift, t.x, nameY + h * 0.95); }
-  });
+  if (fin && !S.modal) showReveal(now);
   drawStrike(now);
   drawParts(now, dt);
   drawTexts(now);
   requestAnimationFrame(frame);
+}
+// 揭晓：与抽奖球揭晓卡片同风格；每张卡片的奖项滚动后停住（随机绑定）
+function showReveal(now) {
+  S.modal = true;
+  const ws = alive.slice(), n = ws.length, sz = revealVh(n), names = [...new Set(slots.map(q => q.name))];
+  const esc = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  document.getElementById('mPrize').textContent = `${n} 位幸运儿`;
+  document.getElementById('mGrid').innerHTML = ws.map((t, i) => {
+    const src = img[t.p.id] && img[t.p.id].naturalWidth ? t.p.avatar : t.sprite.toDataURL();
+    return `<div class="win glass" style="transition-delay:${.2 + i * .1}s"><div class="ring"><img src="${esc(src)}" style="width:${sz}vh;height:${sz}vh"></div>` +
+      `<div class="n" style="font-size:${Math.max(sz / 6, 2.2)}vh">${esc(t.p.name)}</div>` +
+      `<div class="pz" style="font-size:${Math.max(sz / 8, 1.8)}vh">···</div><div class="gf" style="font-size:${Math.max(sz / 11, 1.4)}vh">${esc(t.prize.gift || '')}</div></div>`;
+  }).join('');
+  document.getElementById('modal').classList.add('show'); document.body.classList.add('rv'); fanfare();
+  const cards = [...document.querySelectorAll('#mGrid .win')];
+  cards.forEach((el, i) => {
+    const pz = el.querySelector('.pz'), gf = el.querySelector('.gf'), t = ws[i];
+    sched.push({ at: now + 1200 + i * 550, fn: n0 => { pz.dataset.t0 = n0; } });
+    const roll = { at: now + 1200 + i * 550, fn: null };
+    roll.fn = n1 => {
+      const k = (n1 - (now + 1200 + i * 550)) / 1600;
+      if (k < 1) { pz.textContent = names[(Math.floor(easeOut(k) * 16) + i) % names.length]; sched.push({ at: n1 + 70, fn: roll.fn }); return; }
+      pz.textContent = t.prize.name; pz.classList.add('done', 'gold-text'); gf.classList.add('done'); ding();
+      const r = el.getBoundingClientRect(); confetti(r.left + r.width / 2, r.top + r.height * 0.35, n1, 22);
+    };
+    sched.push(roll);
+  });
 }
 function start() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
@@ -539,7 +570,7 @@ function start() {
   if (S.phase === 'ready') { S.phase = 'wait'; S.t = performance.now(); S.wait = 200; }
 }
 addEventListener('resize', resize);
-addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') load(); });
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') { document.getElementById('modal').classList.remove('show'); document.body.classList.remove('rv'); S.modal = false; load(); } });
 cv.addEventListener('click', start);
 resize();
 load().then(() => requestAnimationFrame(frame));
