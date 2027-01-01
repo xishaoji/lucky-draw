@@ -1153,9 +1153,12 @@ async function load(newId) {
   if (!PREVIEW) { Music.config(S.settings.music || {}); if (firstMusic) { firstMusic = false; Music.play('idle'); } soundHint(); }
   renderDock(); renderList();
 }
-addEventListener('resize', () => { W = innerWidth; H = innerHeight; FX.x = setupCanvas(FX.cv); buildMask(); if (B.x) buildSphere(); if (R.x) R.x = setupCanvas(R.cv); });
+addEventListener('resize', () => { W = innerWidth; H = innerHeight; if (!W || !H || !S || !S.settings) return; FX.x = setupCanvas(FX.cv); buildMask(); if (B.x) buildSphere(); if (R.x) R.x = setupCanvas(R.cv); });
 FX.x = setupCanvas(FX.cv);
-load().then(() => { requestAnimationFrame(loop); if (PREVIEW) previewScene(new URLSearchParams(location.search).get('scene') || 'sphere'); });
+const boot = () => load().then(() => { requestAnimationFrame(loop); if (PREVIEW) previewScene(new URLSearchParams(location.search).get('scene') || 'sphere'); });
+// 后台预览的 iframe 可能在隐藏的标签页里先加载（宽高为 0），等它真正显示出来再初始化
+if (innerWidth && innerHeight) boot();
+else { const once = () => { if (!innerWidth || !innerHeight) return; removeEventListener('resize', once); W = innerWidth; H = innerHeight; FX.x = setupCanvas(FX.cv); boot(); }; addEventListener('resize', once); }
 // 后台主题预览：缩小嵌在设置页，不出声、不响应遥控，只按后台的选择切换画面
 function previewScene(v) {
   if (v === 'sphere') { buildSphere(); show('sphere'); return; }

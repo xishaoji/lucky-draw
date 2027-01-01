@@ -32,7 +32,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="modal"><div class="label">恭 喜</div><div class="prize gold-text" id="mPrize"></div><div class="grid" id="mGrid"></div><div class="tip">按 R 重来</div></div>
-<div id="hint">空格 / 点击：开始 · R：重来 · ?fx=laser / blade / ribbon / meteor / mix / match · 预览模式，结果不记入</div>
+<div id="hint"></div>
 <script>
 const cv = document.getElementById('c'), x = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
@@ -62,27 +62,6 @@ let people = [], slots = [], K = 5, tiles = [], alive = [], parts = [], texts = 
 let grid = { cols: 1, rows: 1, size: 10, ox: 0, oy: 0 }, cells = [];
 const S = { phase: 'ready', t: 0, wait: 0, combo: 0, round: 0, scan: null, revealT: 0 };
 
-async function load() {
-  let s = {};
-  try { s = await (await fetch('/api/state')).json(); } catch (e) {}
-  people = (s.participants || []).map(p => ({ ...p }));
-  if (new URLSearchParams(location.search).has('demo') || people.length < 8)
-    people = Array.from({ length: 150 }, (_, i) => ({ id: 'd' + i, name: '嘉宾' + (i + 1), avatar: `/avatars/mock-${(i % 70) + 1}.jpg` }));
-  const w = s.winners || [];
-  slots = [];
-  for (const p of (s.prizes || [])) { const left = Math.max(0, p.count - w.filter(q => q.prizeId === p.id).length); for (let i = 0; i < left; i++) slots.push({ name: p.name, gift: p.gift || '' }); }
-  if (!slots.length) slots = [{ name: '一等奖', gift: '' }, { name: '二等奖', gift: '' }, { name: '二等奖', gift: '' }, { name: '三等奖', gift: '' }, { name: '三等奖', gift: '' }];
-  const qk = +new URLSearchParams(location.search).get('k');
-  K = clamp(qk || slots.length, 1, Math.min(20, Math.max(1, people.length - 1)));
-  shuffle(slots);
-  while (slots.length < K) slots.push({ name: '幸运奖', gift: '' });
-  people.forEach((p, i) => { p.ci = i % 6; });
-  await Promise.all(people.map(p => new Promise(r => { const im = new Image(); im.onload = im.onerror = r; im.src = p.avatar; img[p.id] = im; })));
-  tiles = shuffle(people.slice()).map(p => ({ p, sprite: sprite(p), x: 0, y: 0, s: 0, tx: 0, ty: 0, ts: 0, vy: 0, st: 'alive', t: 0, fx: 0, fy: 0, fs: 0 }));
-  alive = tiles.slice();
-  S.phase = 'ready'; S.round = 0; parts = []; texts = []; strike = null; strikeN = 0; sched = [];
-  relayout(true);
-}
 
 // 糖果框头像贴图（128px 缓存）
 function sprite(p) {
@@ -184,7 +163,7 @@ function afterBurst(now) {
 
 // ---------- 特效淘汰：激光 / 刀光 / 彩带 ----------
 const QS = new URLSearchParams(location.search), LIVE = QS.has('live');
-let FX = QS.get('fx') || 'mix';
+let FX = 'mix';
 const cand = () => { const c = alive.filter(t => !t.win); return c.length ? c : alive; };
 const rnd = a => a[Math.random() * a.length | 0];
 const FXLIST = ['laser', 'blade', 'ribbon', 'meteor'];
@@ -578,7 +557,7 @@ function start() {
   if (S.phase === 'ready') { S.phase = 'wait'; S.t = performance.now(); S.wait = 200; }
 }
 addEventListener('resize', resize);
-addEventListener('keydown', e => { if (LIVE) { if (e.code === 'Space' || e.code === 'Enter' || e.key.length === 1) { e.preventDefault(); parent.postMessage({ type: 'matchKey', code: e.code, key: e.key }, location.origin); } return; } if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') { document.getElementById('modal').classList.remove('show'); document.body.classList.remove('rv'); S.modal = false; load(); } });
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter' || e.key.length === 1) { e.preventDefault(); parent.postMessage({ type: 'matchKey', code: e.code, key: e.key }, location.origin); } });
 cv.addEventListener('click', () => LIVE ? parent.postMessage({ type: 'matchKey', code: 'Space' }, location.origin) : start());
 document.getElementById('modal').addEventListener('click', () => LIVE && parent.postMessage({ type: 'matchKey', code: 'Space' }, location.origin));
 resize();
@@ -605,7 +584,7 @@ if (LIVE) {
     if (e.data.type === 'matchStart') start();
   });
   requestAnimationFrame(frame); parent.postMessage({ type: 'matchLoaded' }, location.origin);
-} else load().then(() => requestAnimationFrame(frame));
+} else location.replace('/screen.html'); // 只在大屏里由正式抽奖调用
 </script>
 </body>
 </html>

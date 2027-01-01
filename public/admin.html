@@ -237,7 +237,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <div id="wallBox">
           <div class="fillrow"><span>随机填充头像</span><span class="s">用风景图补一部分空格，人少时更好看；不会填满，真人签到会顶替</span>
             <input class="input" id="dFillN" type="number" min="0" max="400" value="60" style="width:72px;height:28px" title="填充人数" onchange="saveFill()">
-            <span class="switch"><input type="checkbox" id="dFill" onchange="saveFill()"><span></span></span></div>
+            <label class="switch"><input type="checkbox" id="dFill" onchange="saveFill()"><span></span></label></div>
         </div>
         <div id="drawBox">
           <div class="lbl">玩法</div>
@@ -320,7 +320,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
       <div class="setting"><div><div class="t">彩纸屑</div><div class="s">揭幕、公布中奖、冲刺赛冲线时喷出</div></div><div class="seg" id="sConf"><button data-v="champagne" onclick="setTheme({confetti:'champagne'})">香槟</button><button data-v="gold" onclick="setTheme({confetti:'gold'})">金箔</button><button data-v="color" onclick="setTheme({confetti:'color'})">彩色</button><button data-v="off" onclick="setTheme({confetti:'off'})">关闭</button></div></div>
       </div>
-      <div class="theme-pv"><div class="pv-frame"><iframe id="pv" src="/screen.html?preview=1&scene=sphere" title="预览" loading="lazy"></iframe></div>
+      <div class="theme-pv"><div class="pv-frame"><iframe id="pv" src="/screen.html?preview=1&scene=sphere" title="预览" onload="this.dataset.ok=1"></iframe></div>
         <div class="seg" id="pvScene"><button class="on" data-v="sphere" onclick="pvScene('sphere')">抽奖球</button><button data-v="mosaic" onclick="pvScene('mosaic')">签到墙</button><button data-v="reveal" onclick="pvScene('reveal')">揭幕</button><button data-v="confetti" onclick="pvConfetti()">试彩屑</button></div></div>
       </div>
     </div>
@@ -399,6 +399,8 @@ function route() {
   const [t, sub] = TITLES[v] || TITLES.overview; $('viewTitle').textContent = t; $('viewSub').textContent = sub || (S ? `共 ${S.participants.length} 人` : '');
 }
 addEventListener('hashchange', route);
+// 预览在隐藏的标签页里加载时，部分浏览器不会渲染；切到「大屏与 Logo」时没加载好就重载一次
+addEventListener('hashchange', () => { if (location.hash === '#stage') { const f = $('pv'); if (!f.dataset.ok) f.src = f.src; else try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} } });
 // 奖项页：抽奖球 / 冲刺赛 / 消消乐 三个模块上下排列，内容多了自然把下面的往下推
 const PMODES = [['sphere', '抽奖球奖项', '每次最多抽 10 人，可分多轮'], ['race', '冲刺赛奖项', '每次最多 3 人，8 条赛道冲线，适合压轴'], ['match', '消消乐奖项', '所有消消乐奖项一局一起抽（最多 20 个名额），揭晓时随机分给留下的人']];
 $('pcards').innerHTML = PMODES.map(([m, t, h]) => `<div class="card pcard" data-m="${m}"><h3>${t} <span class="hint">${h}</span></h3>
