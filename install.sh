@@ -1,9 +1,31 @@
 #!/usr/bin/env bash
 # 年会签到抽奖 · Linux / macOS 一键安装
-# 用法：在项目目录里执行  bash install.sh
-# 做的事：检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
+# 一行远程安装（自动下载最新版到 ~/lucky-draw）：
+#   curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.sh | bash
+# 已下载项目时：在项目目录里执行  bash install.sh
+# 装到别的目录：LUCKY_DRAW_DIR=/opt/lucky-draw bash install.sh
+# 做的事：（下载代码）→ 检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
 set -euo pipefail
-cd "$(dirname "$0")"
+REPO="xishaoji/lucky-draw"; BRANCH="main"
+
+# 不在项目目录里（比如 curl | bash）：先下载代码；已装过就只更新代码，签到数据和 config.json 保留
+here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || echo .)"
+if [ -f "$here/server.js" ] && [ -f "$here/package.json" ]; then
+  cd "$here"
+else
+  DEST="${LUCKY_DRAW_DIR:-$HOME/lucky-draw}"
+  command -v curl >/dev/null 2>&1 || { echo "需要 curl，请先安装 curl"; exit 1; }
+  command -v tar >/dev/null 2>&1 || { echo "需要 tar，请先安装 tar"; exit 1; }
+  echo "== 0/4 下载最新版到 $DEST"
+  tmp="$(mktemp -d)"
+  curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$tmp" --strip-components=1
+  mkdir -p "$DEST"
+  # 只覆盖程序文件，不动 data/ 和 config.json
+  (cd "$tmp" && tar -cf - --exclude=./data --exclude=./config.json .) | (cd "$DEST" && tar -xf -)
+  rm -rf "$tmp"
+  cd "$DEST"
+  printf '\033[32m   代码已就绪：%s\033[0m\n' "$DEST"
+fi
 
 NEED_MAJOR=18
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -70,8 +92,9 @@ if ! command -v caddy >/dev/null 2>&1; then
   yellow "   想让外网访问、或要用微信 / 企业微信 / 飞书 / 钉钉授权签到，需要 https 域名，见 README「部署到服务器」。"
 fi
 echo
-read -r -p "现在启动吗？[Y/n] " ans || ans=y
+# curl | bash 时标准输入是脚本本身，从终端读回答
+{ read -r -p "现在启动吗？[Y/n] " ans </dev/tty; } 2>/dev/null || ans=y
 case "${ans:-y}" in
-  [nN]*) echo "以后在这个目录运行  npm start  即可启动。" ;;
+  [nN]*) echo "以后在 $(pwd) 运行  npm start  即可启动。" ;;
   *) exec npm start ;;
 esac

@@ -14,21 +14,23 @@
 
 只需要 [Node.js](https://nodejs.org) 18 或更高版本。没有的话，下面的安装脚本会从官方渠道自动装好。
 
-先下载代码（`git clone` 或在 GitHub 页面点 Code → Download ZIP 解压），然后在项目文件夹里：
+一行命令安装，脚本会自己下载最新版（装到用户目录下的 `lucky-draw` 文件夹）：
 
-**Windows**
-
-双击 `install.cmd`，或者在 PowerShell 里执行：
+**Windows**（PowerShell）
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.ps1 | iex
 ```
 
 **macOS / Linux**
 
 ```bash
-bash install.sh
+curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.sh | bash
 ```
+
+再执行一次同样的命令就是升级：只更新程序，签到数据（`data/`）和 `config.json` 保留。想装到别的目录，先设 `LUCKY_DRAW_DIR`（如 `LUCKY_DRAW_DIR=/opt/lucky-draw`）。
+
+已经下载了代码（`git clone` 或 Download ZIP）的话，在项目文件夹里双击 `install.cmd`，或运行 `bash install.sh` 也一样。
 
 脚本会：检查并安装 Node.js → 安装依赖 → 生成 `config.json`（随机后台口令会显示在屏幕上）→ 启动。
 

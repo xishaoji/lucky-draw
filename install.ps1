@@ -1,9 +1,31 @@
 ﻿# 年会签到抽奖 · Windows 一键安装
-# 用法：在项目文件夹里右键「在终端中打开」，执行：
+# 一行远程安装（自动下载最新版到 用户目录\lucky-draw），在 PowerShell 里执行：
+#   irm https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.ps1 | iex
+# 已下载项目时：在项目文件夹里右键「在终端中打开」，执行：
 #   powershell -ExecutionPolicy Bypass -File .\install.ps1
-# 做的事：检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
+# 做的事：（下载代码）→ 检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
 $ErrorActionPreference = 'Stop'
-Set-Location -Path $PSScriptRoot
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+$Repo = 'xishaoji/lucky-draw'; $Branch = 'main'
+
+# 不在项目文件夹里（比如 irm | iex）：先下载代码；已装过就只更新代码，签到数据和 config.json 保留
+if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'server.js'))) {
+  $Root = $PSScriptRoot
+} else {
+  $Root = if ($env:LUCKY_DRAW_DIR) { $env:LUCKY_DRAW_DIR } else { Join-Path $HOME 'lucky-draw' }
+  Write-Host "== 0/4 下载最新版到 $Root"
+  $tmp = Join-Path $env:TEMP ("lucky-draw-" + [guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $tmp | Out-Null
+  $zip = Join-Path $tmp 'src.zip'
+  Invoke-WebRequest "https://github.com/$Repo/archive/refs/heads/$Branch.zip" -OutFile $zip -UseBasicParsing
+  Expand-Archive -Path $zip -DestinationPath $tmp -Force
+  $src = Get-ChildItem -Path $tmp -Directory | Select-Object -First 1
+  New-Item -ItemType Directory -Path $Root -Force | Out-Null
+  Get-ChildItem -Path $src.FullName -Force | Where-Object { $_.Name -notin @('data', 'config.json') } | ForEach-Object { Copy-Item $_.FullName -Destination $Root -Recurse -Force }
+  Remove-Item $tmp -Recurse -Force
+  Write-Host "   代码已就绪：$Root" -ForegroundColor Green
+}
+Set-Location -Path $Root
 $NeedMajor = 18
 
 function Get-NodeMajor {
@@ -32,7 +54,7 @@ if ((Get-NodeMajor) -lt $NeedMajor) {
 if ((Get-NodeMajor) -lt $NeedMajor) {
   Write-Host '   Node.js 安装后需要重新打开终端，请关掉这个窗口再运行一次本脚本。' -ForegroundColor Yellow
   Write-Host '   如果还是不行，请到 https://nodejs.org 手动下载安装 LTS 版本。'
-  exit 1
+  return  # 用 return 而不是 exit，irm | iex 时不会关掉窗口
 }
 Write-Host "   node $(node -v) · npm $(npm -v)" -ForegroundColor Green
 
@@ -48,7 +70,7 @@ if (Test-Path 'config.json') {
   $pass = -join (1..10 | ForEach-Object { $chars | Get-Random })
   $cfg = Get-Content 'config.example.json' -Raw -Encoding UTF8 | ConvertFrom-Json
   $cfg.adminPassword = $pass; $cfg.publicUrl = ''
-  [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'config.json'), ($cfg | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
+  [IO.File]::WriteAllText((Join-Path $Root 'config.json'), ($cfg | ConvertTo-Json -Depth 5), (New-Object Text.UTF8Encoding $false))
   Write-Host "   已生成 config.json，后台口令：$pass （可随时在 config.json 里改）" -ForegroundColor Green
 }
 
@@ -57,4 +79,4 @@ Write-Host '   现在是本机 / 局域网模式：手机和电脑连同一个 W
 Write-Host '   第一次启动时 Windows 防火墙可能弹窗，请勾选「专用网络」并允许，否则手机连不上。' -ForegroundColor Yellow
 Write-Host '   想让外网访问、或用微信 / 企业微信 / 飞书 / 钉钉授权签到，需要 https 域名，见 README「部署到服务器」。'
 $ans = Read-Host '现在启动吗？[Y/n]'
-if ($ans -match '^[nN]') { Write-Host '以后双击 start.bat 或在这个目录运行 npm start 即可启动。' } else { npm start }
+if ($ans -match '^[nN]') { Write-Host "以后双击 $Root\start.bat 或在这个目录运行 npm start 即可启动。" } else { npm start }
