@@ -2,8 +2,11 @@
 # 年会签到抽奖 · 服务器部署（Ubuntu / Debian，systemd；给了域名就自动安装/配置 Caddy 和 https）
 #
 # 用法（在服务器上）：
-#   git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
-#   sudo DOMAIN=draw.example.com bash deploy/setup.sh
+#   一行远程安装（自动下载最新版）：
+#     curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/deploy/setup.sh | sudo DOMAIN=draw.example.com bash
+#   或者先 clone：
+#     git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
+#     sudo DOMAIN=draw.example.com bash deploy/setup.sh
 # 或者用打包好的 zip：
 #   sudo DOMAIN=draw.example.com bash setup.sh ./lucky-draw.zip
 #
@@ -13,15 +16,32 @@
 #   BIND_IP  让这个站点只在某个网卡 IP 上监听（一般不用；默认监听所有地址，最通用）
 #
 # 再次运行即升级：会保留 /opt/lucky-draw 下的 data/ 和 config.json
+# 整个脚本包在函数里：curl | bash 时先读完全部内容再执行，避免中途的命令吃掉脚本
+main() {
 set -euo pipefail
 DOMAIN="${DOMAIN:-}"
 PORT="${PORT:-3210}"
 BIND_IP="${BIND_IP:-}"
-SRC="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
+REPO="xishaoji/lucky-draw"; BRANCH="main"
+SRC="${1:-}"
+if [ -z "$SRC" ]; then
+  d="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd || true)"
+  [ -n "$d" ] && [ -f "$d/server.js" ] && SRC="$d"
+fi
 APP=/opt/lucky-draw
 CADDYFILE=/etc/caddy/Caddyfile
 
 [ "$(id -u)" = 0 ] || { echo "请用 sudo 运行"; exit 1; }
+
+# 没给 zip、也不在项目目录里（curl | bash）：下载最新版代码
+DL=""
+if [ -z "$SRC" ]; then
+  command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates; }
+  DL=$(mktemp -d)
+  echo "== 下载最新版 $REPO"
+  curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$DL" --strip-components=1
+  SRC="$DL"
+fi
 
 echo "== 1/6 检查 Node.js"
 need_node=1
@@ -49,7 +69,7 @@ find "$APP" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 (cd "$SRCDIR" && tar cf - --exclude=node_modules --exclude=data --exclude=.git --exclude=config.json .) | (cd "$APP" && tar xf -)
 [ -d "$tmp/keep-data" ] && mv "$tmp/keep-data" "$APP/data"
 [ -f "$tmp/keep-config.json" ] && mv "$tmp/keep-config.json" "$APP/config.json"
-rm -rf "$tmp"
+rm -rf "$tmp"; [ -n "$DL" ] && rm -rf "$DL"
 
 echo "== 3/6 安装依赖"
 cd "$APP" && npm install --omit=dev --no-audit --no-fund --silent
@@ -152,3 +172,5 @@ echo "  后台： $BASE/admin.html"
 echo "  签到： $BASE/checkin"
 [ "${NEWPASS:-0}" = 1 ] && echo "  后台口令：$PASS   （保存在 $APP/config.json，修改后 sudo systemctl restart lucky-draw）"
 echo "  日志：journalctl -u lucky-draw -f"
+}
+main "$@"

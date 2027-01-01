@@ -5,6 +5,8 @@
 # 已下载项目时：在项目目录里执行  bash install.sh
 # 装到别的目录：LUCKY_DRAW_DIR=/opt/lucky-draw bash install.sh
 # 做的事：（下载代码）→ 检查 Node.js（没有就从官方渠道安装）→ 安装依赖 → 生成 config.json → 启动
+# 整个脚本包在函数里：curl | bash 时先读完全部内容再执行
+main() {
 set -euo pipefail
 REPO="xishaoji/lucky-draw"; BRANCH="main"
 
@@ -98,3 +100,5 @@ case "${ans:-y}" in
   [nN]*) echo "以后在 $(pwd) 运行  npm start  即可启动。" ;;
   *) exec npm start ;;
 esac
+}
+main "$@"

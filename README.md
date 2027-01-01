@@ -16,9 +16,9 @@
 
 | 方式 | 适合 | 怎么装 | 升级 |
 |---|---|---|---|
-| 一行命令（本机） | 现场一台电脑，来宾连同一个 Wi-Fi | 下面的 `curl … \| bash` 或 `irm … \| iex` | 再执行一次同样的命令 |
+| 一行命令（本机） | 现场一台电脑，来宾连同一个 Wi-Fi；在终端前台运行，关掉终端就停 | 下面的 `curl … \| bash` 或 `irm … \| iex` | 再执行一次同样的命令 |
 | Docker | 有 Docker 的电脑、NAS、服务器 | 下载 `docker-compose.yml` → `docker compose up -d` | `docker compose pull && docker compose up -d` |
-| 服务器 + 域名 | 外网访问，或接微信 / 企业微信 / 飞书 / 钉钉授权签到 | `deploy/setup.sh` 自动装 Node、开机服务，给了域名再自动装 Caddy 配 https | `git pull` 后再跑一次 |
+| 服务器 + 域名 | 7×24 运行、外网访问，或接微信 / 企业微信 / 飞书 / 钉钉授权签到 | 一行 `curl … setup.sh \| sudo DOMAIN=你的域名 bash`，自动装 Node、开机服务、Caddy 和 https | 再执行一次同样的命令 |
 
 三种方式的签到数据和配置在升级时都会保留。
 
@@ -46,7 +46,7 @@ curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/install.sh
 
 脚本会：检查并安装 Node.js → 安装依赖 → 生成 `config.json`（随机后台口令会显示在屏幕上）→ 启动。
 
-以后再启动：Windows 双击 `start.bat`，macOS / Linux 运行 `./start.sh`（或 `npm start`）。启动后电脑浏览器打开终端里打印的大屏地址即可。
+这是**本机模式**：程序在终端窗口里运行，关掉窗口就停止，重启电脑也不会自己起来。以后再启动：Windows 双击 `start.bat`，macOS / Linux 运行 `./start.sh`（或 `npm start`）。启动后电脑浏览器打开终端里打印的大屏地址即可。要 7×24 运行、开机自启、配域名，用下面的「部署到服务器」。
 
 ## 打开哪些页面
 
@@ -127,16 +127,21 @@ docker run -d --name lucky-draw --restart unless-stopped -p 3000:3000 \
 
 需要外网访问或授权签到时使用。Ubuntu / Debian：
 
+一行命令（自动下载最新版）：
+
 ```bash
-git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
-sudo DOMAIN=draw.example.com bash deploy/setup.sh
+curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/deploy/setup.sh | sudo DOMAIN=draw.example.com bash
 ```
+
+域名写在 `bash` 前面（是环境变量，不是参数）。还可以一起写 `PORT=3210`（程序端口，默认 3210）、`BIND_IP=内网IP`（Caddy 只在这个地址监听，一般不用，443 被 Tailscale 等占用时才需要）。不给 `DOMAIN` 也能装，用 `http://服务器IP:3210` 访问。
+
+或者先 clone 再运行：`git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw && sudo DOMAIN=draw.example.com bash deploy/setup.sh`
 
 域名要先解析到这台服务器，安全组放行 80 / 443。装完访问 `https://你的域名/screen.html`，后台口令会打印在屏幕上。
 
 脚本会安装 Node.js、把程序装到 `/opt/lucky-draw`、注册 systemd 服务。给了 `DOMAIN` 时：没有 Caddy 就从官方源自动安装，并配置反向代理和 https 证书；如果 80/443 已被 Nginx 等占用，则不装 Caddy，改为提示你用现有 Nginx 反向代理到程序端口（需关闭代理缓冲，实时推送用的是 SSE）。不给域名也能用，直接访问 `http://服务器IP:3210`。
 
-升级：`cd lucky-draw && git pull`，再运行一次同样的 `setup.sh` 命令，`data/` 和 `config.json` 会保留。
+升级：再执行一次同样的一行命令（clone 方式则 `git pull` 后再跑），`data/` 和 `config.json` 会保留。
 
 ## 数据与备份
 
