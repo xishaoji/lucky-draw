@@ -2,7 +2,7 @@
 # 年会签到抽奖 · 服务器部署（Ubuntu / Debian，systemd + 可选 Caddy 自动 https）
 #
 # 用法（在服务器上）：
-#   git clone <仓库地址> lucky-draw && cd lucky-draw
+#   git clone https://github.com/xishaoji/lucky-draw.git && cd lucky-draw
 #   sudo DOMAIN=draw.example.com bash deploy/setup.sh
 # 或者用打包好的 zip：
 #   sudo DOMAIN=draw.example.com bash setup.sh ./lucky-draw.zip
