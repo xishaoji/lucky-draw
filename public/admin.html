@@ -512,11 +512,11 @@ const delPrize = id => confirm('删除这个奖项及其中奖记录？') && api
 const up = id => { const ids = S.prizes.map(p => p.id), i = ids.indexOf(id), m = S.prizes[i].mode || 'sphere'; let j = i - 1; while (j >= 0 && (S.prizes[j].mode || 'sphere') !== m) j--; if (j < 0) return; [ids[j], ids[i]] = [ids[i], ids[j]]; api('/api/prizes/reorder', 'POST', { ids }).then(load); };
 const revoke = id => confirm('撤销这条中奖记录？撤销后可重抽') && api('/api/winners/' + id, 'DELETE').then(() => { toast('已撤销'); load(); });
 const delPerson = (id, n) => confirm(`移除 ${n}？`) && api('/api/participants/' + id, 'DELETE').then(load);
-const MUSIC_LABEL = { draw: ['抽奖中', '球转动和冲刺赛时循环播放'], win: ['揭晓', '公布中奖者时播放一次'], idle: ['待机', '需打开“待机时也放轻音乐”'] };
+const MUSIC_LABEL = { draw: ['抽奖中', '球转动和冲刺赛时循环播放'], win: ['揭晓', '公布中奖者时播放一次'], idle: ['签到墙待机', '大屏停在签到墙时循环，需打开“待机时也放轻音乐”'], stage: ['抽奖页待机', '大屏停在抽奖页（头像球）时循环，需打开“待机时也放轻音乐”'] };
 function renderMusic() {
   const m = S.settings.music || {}; const f = m.files || {};
   $('mOn').checked = $('mOnQuick').checked = m.on !== false; $('mIdle').checked = !!m.idle; $('mVol').value = Math.round((m.volume ?? .8) * 100);
-  $('musicSlots').innerHTML = ['draw', 'win', 'idle'].map(k => `<div class="setting"><div><div class="t">${MUSIC_LABEL[k][0]}音乐</div><div class="s">${f[k] ? '已上传自定义音乐' : '使用内置配乐'} · ${MUSIC_LABEL[k][1]}</div></div>
+  $('musicSlots').innerHTML = ['idle', 'stage', 'draw', 'win'].map(k => `<div class="setting"><div><div class="t">${MUSIC_LABEL[k][0]}音乐</div><div class="s">${f[k] ? '已上传自定义音乐' : '使用内置配乐'} · ${MUSIC_LABEL[k][1]}</div></div>
     <div class="row"><button class="btn sm" onclick="pickMusic('${k}')">上传</button>${f[k] ? `<button class="btn sm" onclick="upMusic('${k}', null)">恢复内置</button>` : ''}</div></div>`).join('');
 }
 const setMusic = patch => api('/api/settings', 'PUT', { music: patch }).then(() => { toast('已保存'); load(); });

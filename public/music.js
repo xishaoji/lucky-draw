@@ -78,20 +78,34 @@
     tick(); const id = setInterval(tick, 400);
     return { stop(fade = 1.5) { clearInterval(id); const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => out.disconnect(), fade * 1000 + 300); } };
   }
-  const BUILTIN = { draw: drawLoop, roll, win, idle: idleLoop };
+  // 抽奖页待机：比签到墙亮一点，柔和铺底 + 轻拨琶音，等待开奖的期待感
+  function stageLoop() {
+    const out = ctx.createGain(); out.gain.value = 0; out.connect(master); out.gain.linearRampToValueAtTime(.5, ctx.currentTime + 2.5);
+    const chords = [[60, 64, 67, 71], [57, 60, 64, 67], [53, 57, 60, 64], [55, 59, 62, 67]], bar = 2.8; let i = 0, next = ctx.currentTime + .1;
+    const tick = () => { while (next < ctx.currentTime + 1.2) { const c = chords[i % 4];
+      c.forEach(m => tone(next, out, hz(m), { type: 'sine', a: 1.2, d: 3.2, v: .04, cutoff: 2000 }));
+      [0, 1, 2, 3, 2, 1, 2, 3].forEach((k, j) => tone(next + j * bar / 8, out, hz(c[k] + 12), { type: 'triangle', a: .01, d: .9, v: .022, cutoff: 3200 }));
+      next += bar; i++; } };
+    tick(); const id = setInterval(tick, 400);
+    return { stop(fade = 1.5) { clearInterval(id); const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => out.disconnect(), fade * 1000 + 300); } };
+  }
+  const BUILTIN = { draw: drawLoop, roll, win, idle: idleLoop, stage: stageLoop };
+  const isIdle = n => n === 'idle' || n === 'stage';
+  let idleSlot = 'idle'; // 签到墙待机 idle / 抽奖页待机 stage，由大屏按当前画面设置
 
   // ---------- 自定义 MP3 ----------
   function fileTrack(name) {
     const a = el[name] || (el[name] = new Audio()); if (a.src !== new URL(files[name], location.href).href) a.src = files[name];
-    a.loop = name === 'draw' || name === 'idle'; a.currentTime = 0; a.volume = 0; a.play().catch(() => {});
+    a.loop = name === 'draw' || isIdle(name); a.currentTime = 0; a.volume = 0; a.play().catch(() => {});
     const target = vol, t0 = performance.now(); const fi = setInterval(() => { const k = Math.min(1, (performance.now() - t0) / 600); a.volume = target * k; if (k >= 1) clearInterval(fi); }, 30);
     return { stop(fade = .6) { clearInterval(fi); const v0 = a.volume, s = performance.now(); const fo = setInterval(() => { const k = Math.min(1, (performance.now() - s) / (fade * 1000)); a.volume = v0 * (1 - k); if (k >= 1) { clearInterval(fo); a.pause(); } }, 30); } };
   }
 
   let want = null;
   function play(name, force) {
+    if (name === 'idle') name = idleSlot;
     want = name;
-    if (!on || (name === 'idle' && !idleOn)) { stopAll(); return; }
+    if (!on || (isIdle(name) && !idleOn)) { stopAll(); return; }
     if (!ensure() || !unlocked()) return; // 等第一次点击/按键后自动补播
     if (cur && cur.name === name && !force) return;
     if (cur) cur.h.stop(name === 'win' ? .15 : .6);
@@ -109,5 +123,6 @@
     const key = JSON.stringify([on, idleOn, files]); if (key === lastKey) return; lastKey = key;
     if (!on) stopAll(); else if (want) play(want, true);
   }
-  window.Music = { play, stopAll, config, unlock, unlocked, get on() { return on; } };
+  function setIdle(n) { n = n === 'stage' ? 'stage' : 'idle'; if (n === idleSlot) return; idleSlot = n; if (want && isIdle(want)) play('idle'); }
+  window.Music = { play, stopAll, config, unlock, unlocked, setIdle, get on() { return on; } };
 })();

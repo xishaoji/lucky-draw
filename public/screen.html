@@ -970,7 +970,7 @@ function drawFX() {
 
 // =============== 主循环 & 场景切换 ===============
 function show(name) {
-  scene = name;
+  scene = name; if (!PREVIEW) Music.setIdle(name === 'mosaic' ? 'idle' : 'stage');
   $('cvMosaic').classList.toggle('hidden', name !== 'mosaic');
   $('cvSphere').classList.toggle('hidden', name !== 'sphere');
   $('cvRace').classList.toggle('hidden', name !== 'race');

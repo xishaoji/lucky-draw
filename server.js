@@ -344,8 +344,8 @@ setInterval(() => {
   }
 }, 250);
 
-// 背景音乐：上传自定义 MP3（idle 待机 / draw 抽奖中 / win 揭晓），空 body 表示恢复内置
-const MUSIC_SLOTS = ['idle', 'draw', 'win'];
+// 背景音乐：上传自定义 MP3（idle 签到墙待机 / stage 抽奖页待机 / draw 抽奖中 / win 揭晓），空 body 表示恢复内置
+const MUSIC_SLOTS = ['idle', 'stage', 'draw', 'win'];
 app.post('/api/music/:slot', admin, express.raw({ type: () => true, limit: '15mb' }), (req, res) => {
   const slot = req.params.slot; if (!MUSIC_SLOTS.includes(slot)) return res.status(400).json({ error: '未知类型' });
   const m = db.settings.music; m.files = m.files || {};
