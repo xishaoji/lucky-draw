@@ -38,6 +38,7 @@ DL=""
 if [ -z "$SRC" ]; then
   command -v curl >/dev/null || { apt-get update -qq && apt-get install -y -qq curl ca-certificates; }
   DL=$(mktemp -d)
+  trap 'rm -rf "$DL"' EXIT  # 中途失败也清掉下载的临时目录
   echo "== 下载最新版 $REPO"
   curl -fsSL "https://github.com/$REPO/archive/refs/heads/$BRANCH.tar.gz" | tar -xz -C "$DL" --strip-components=1
   SRC="$DL"
