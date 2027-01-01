@@ -222,7 +222,14 @@ function buildMask() {
 function assignMosaic(initial, newId) {
   const ps = S.participants; if (!M.slots.length) return;
   const have = new Set(M.slots.filter(s => s.p && !s.dup).map(s => s.p.id));
-  M.slots.forEach(s => { if (s.p && !ps.find(p => p.id === s.p.id)) { s.p = null; s.dup = false; } });
+  const byId = new Map(ps.map(p => [p.id, p]));
+  M.slots.forEach(s => {
+    if (!s.p) return;
+    const np = byId.get(s.p.id);
+    if (!np) { s.p = null; s.dup = false; return; }
+    // 同一部手机重新签到（换了头像或名字）：墙上的格子换成新资料，本人那格再飞一次
+    if (np !== s.p) { const changed = np.avatar !== s.p.avatar || np.name !== s.p.name; s.p = np; if (changed && !s.dup && !initial && np.id === newId) { s.born = performance.now(); M.fly.push({ s, t0: performance.now() }); } }
+  });
   let free = M.order.filter(i => !M.slots[i].p || M.slots[i].dup);
   for (const p of ps) {
     if (have.has(p.id) || !free.length) continue;
@@ -1097,6 +1104,7 @@ async function load(newId) {
   { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; }
   const lk = (S.settings.logoText || '') + '|' + (S.settings.logoImage || '');
   if (firstLoad || lk !== lastLogoKey) { lastLogoKey = lk; buildMask(); } else assignMosaic(false, newId);
+  { const byId = new Map(S.participants.map(p => [p.id, p])); B.tiles.forEach(t => { const np = t.p && !t.p.scenery && byId.get(t.p.id); if (np) t.p = np; }); }  // 重新签到换了头像：球上同步更新
   if (!busy && B.x) { if (newId && B.tiles.length) { const p = S.participants.find(p => p.id === newId); if (p) newcomerToSphere(p); } else if (!newId) buildSphere(); }
   if (firstLoad) { firstLoad = false; if (S.settings.stage === 'draw') { buildSphere(); show('sphere'); } }
   if (!PREVIEW) { Music.config(S.settings.music || {}); if (firstMusic) { firstMusic = false; Music.play('idle'); } soundHint(); }
