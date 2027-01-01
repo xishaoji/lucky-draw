@@ -54,3 +54,17 @@ test('没填地址时二维码用打开大屏的地址；后台填了就用填�
   assert.strictEqual(a.checkinUrl, BASE + '/checkin');
   assert.strictEqual(a.urlFixed, true);
 });
+test('后台配置签到接口：保存后立即启用，密钥留空不覆盖，可清除', async () => {
+  let r = await api('PUT', '/api/providers/feishu', { values: { appId: 'cli_x', appSecret: 's3cret99' } });
+  assert.strictEqual(r.body.enabled, true);
+  r = await api('PUT', '/api/providers/feishu', { values: { appId: 'cli_y', appSecret: '' } });
+  assert.strictEqual(r.body.enabled, true, '密钥留空应保持原值');
+  const list = (await api('GET', '/api/providers')).body.list;
+  const f = list.find(p => p.name === 'feishu');
+  assert.strictEqual(f.fields[0].value, 'cli_y');
+  assert.strictEqual(f.fields[1].value, '', '密钥不回传');
+  assert.ok(f.callback.endsWith('/auth/feishu/callback'));
+  r = await api('PUT', '/api/providers/feishu', { clear: true });
+  assert.strictEqual(r.body.enabled, false);
+  assert.strictEqual((await api('GET', '/api/providers', null, false)).status, 401);
+});

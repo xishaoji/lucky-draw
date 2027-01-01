@@ -127,6 +127,10 @@ const SCENERY_DIR = path.join(__dirname, 'seed', 'scenery');
 const SCENERY = fs.existsSync(SCENERY_DIR) ? fs.readdirSync(SCENERY_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/scenery/' + f) : [];
 app.use('/scenery', express.static(SCENERY_DIR, { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
+// 微信 / 企业微信的域名校验文件（后台上传，放在数据目录，Docker 升级也不丢）
+const VERIFY_DIR = path.join(DATA_DIR, 'verify');
+fs.mkdirSync(VERIFY_DIR, { recursive: true });
+app.use(express.static(VERIFY_DIR, { index: false, extensions: false }));
 
 function getCookie(req, name) {
   const m = new RegExp('(?:^|; )' + name + '=([^;]*)').exec(req.headers.cookie || '');
@@ -376,6 +380,44 @@ app.delete('/api/participants/:id', admin, (req, res) => {
 app.put('/api/settings', admin, (req, res) => {
   if (req.body.music) req.body.music = Object.assign({}, db.settings.music, req.body.music, { files: db.settings.music.files || {} });
   Object.assign(db.settings, req.body); save(); toScreens('refresh', {}); res.json(db.settings);
+});
+// 签到接口配置：后台直接填写，写回 config.json，立即生效不用重启
+const maskV = v => v ? `已填写（…${String(v).slice(-4)}）` : '';
+app.get('/api/providers', admin, (req, res) => {
+  const base = baseUrl(req).url;
+  res.json({
+    base, https: /^https:\/\//.test(base),
+    verifyFiles: fs.readdirSync(VERIFY_DIR).filter(f => f.endsWith('.txt')),
+    list: providers.list.map(p => ({
+      name: p.name, label: p.label, app: p.app, enabled: p.enabled(config), steps: p.steps || [], verifyFile: !!p.verifyFile,
+      callback: `${base}/auth/${p.name}/callback`,
+      fields: (p.fields || []).map(f => { const v = (config[p.name] || {})[f.key] || ''; return { key: f.key, label: f.label, hint: f.hint || '', secret: !!f.secret, set: !!v, value: f.secret ? '' : String(v), mask: f.secret ? maskV(v) : '' }; }),
+    })),
+  });
+});
+app.put('/api/providers/:name', admin, (req, res) => {
+  const p = providers.byName[req.params.name];
+  if (!p) return res.status(404).json({ error: '没有这个接口' });
+  const cur = Object.assign({}, config[p.name] || {});
+  if (req.body.clear) for (const f of p.fields) cur[f.key] = '';
+  else for (const f of p.fields) {
+    const v = String((req.body.values || {})[f.key] ?? '').trim().slice(0, 200);
+    if (v || !f.secret) cur[f.key] = v; // 密钥留空 = 保持原值
+  }
+  let file = {};
+  try { if (fs.existsSync(CONFIG_FILE)) file = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')); } catch (e) { return res.status(500).json({ error: 'config.json 格式有误，请先手动修正' }); }
+  file[p.name] = cur;
+  try { fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true }); fs.writeFileSync(CONFIG_FILE, JSON.stringify(file, null, 2) + '\n'); try { fs.chmodSync(CONFIG_FILE, 0o600); } catch {} }
+  catch (e) { return res.status(500).json({ error: '写入 config.json 失败：' + e.message }); }
+  config[p.name] = cur; providers.resetCache && providers.resetCache();
+  toScreens('refresh', {}); res.json({ ok: true, enabled: p.enabled(config) });
+});
+app.post('/api/verify-file', admin, express.raw({ type: () => true, limit: '4kb' }), (req, res) => {
+  const name = String(req.query.name || '');
+  if (!/^[A-Za-z0-9_-]{1,80}\.txt$/.test(name)) return res.status(400).json({ error: '校验文件应是平台给的 .txt 文件' });
+  if (req.query.del) { fs.rmSync(path.join(VERIFY_DIR, name), { force: true }); return res.json({ ok: true }); }
+  if (!req.body || !req.body.length) return res.status(400).json({ error: '文件是空的' });
+  fs.writeFileSync(path.join(VERIFY_DIR, name), req.body); res.json({ ok: true, url: `${baseUrl(req).url}/${name}` });
 });
 // 批量导入（兜底：Excel 另存 CSV：姓名,部门,头像URL）
 app.post('/api/import', admin, async (req, res) => {

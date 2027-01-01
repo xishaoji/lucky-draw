@@ -165,6 +165,17 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .switch input:checked+span::after{transform:translateX(16px)}
 .prov{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
 .prov:last-child{border-bottom:0}
+.prov.click{cursor:pointer;margin:0 -10px;padding:12px 10px;border-radius:10px}
+.prov.click:hover{background:rgba(255,255,255,.04)}
+.prov .go{color:var(--text-3);margin-left:8px}
+.dlg-box.wide{width:min(560px,94vw)}
+.pv-steps{margin:10px 0 4px;padding-left:20px;color:var(--text-2);font-size:13px;line-height:1.7}
+.pv-copy{display:flex;gap:8px;align-items:center;margin:6px 0}
+.pv-copy code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,.05);font-size:12px}
+.pv-f{margin-top:12px}.pv-f label{display:block;font-size:13px;margin-bottom:5px}.pv-f .input{width:100%}
+.pv-f .s{color:var(--text-3);font-size:12px;margin-top:4px}
+.pv-warn{margin-top:10px;padding:9px 12px;border-radius:10px;background:rgba(240,180,90,.1);color:#f0b45a;font-size:13px;line-height:1.6}
+.pv-sec{margin-top:16px;font-size:12px;color:var(--text-3);letter-spacing:.04em}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--text-3)}
 .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .empty{padding:40px 0;text-align:center;color:var(--text-3)}
@@ -333,7 +344,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <div class="setting"><div><div class="t">允许重复中奖</div><div class="s">默认每人最多中一次</div></div><label class="switch"><input type="checkbox" id="sRepeat" onchange="setS()"><span></span></label></div>
       </div>
       <div class="card">
-        <h3>签到接口 <span class="hint">在 config.json 填写后重启生效</span></h3>
+        <h3>签到接口 <span class="hint">点一项即可填写，保存立即生效</span></h3>
         <div id="provs"></div>
       </div>
       <div class="card">
@@ -452,7 +463,7 @@ async function load() {
   $('pubRow').style.display = S.urlFixed ? 'none' : '';
   if (document.activeElement !== $('pubUrl')) $('pubUrl').value = S.settings.publicUrl || '';
   { const u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if ($('ckQr').getAttribute('src') !== u) $('ckQr').setAttribute('src', u); }
-  $('provs').innerHTML = `<div class="prov"><div><span class="dot on"></span>自填头像昵称</div><span class="tag">默认 · 已启用</span></div>` + S.providers.map(p => `<div class="prov"><div><span class="dot ${p.enabled ? 'on' : ''}"></span>${p.label}</div><span class="tag">${p.enabled ? '已启用' : '未配置'}</span></div>`).join('');
+  $('provs').innerHTML = `<div class="prov"><div><span class="dot on"></span>自填头像昵称</div><span class="tag">默认 · 已启用</span></div>` + S.providers.map(p => `<div class="prov click" onclick="openProv('${p.name}')"><div><span class="dot ${p.enabled ? 'on' : ''}"></span>${p.label}</div><div><span class="tag">${p.enabled ? '已启用' : '未配置'}</span><span class="go">${p.enabled ? '修改' : '去配置'} ›</span></div></div>`).join('');
   route();
 }
 function renderPhase(r) {
@@ -566,6 +577,41 @@ const saveLogo = () => api('/api/settings', 'PUT', { title: $('evTitle').value.t
 $('logoFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => api('/api/logo', 'POST', { image: r.result }).then(() => { toast('Logo 已上传'); load(); }); r.readAsDataURL(f); };
 const clearLogo = () => api('/api/logo', 'POST', {}).then(load);
 const mock = photo => { const n = prompt('生成多少个测试签到？', '200'); if (n) api('/api/mock', 'POST', { n: +n, photo }).then(() => { toast('已生成'); load(); }); };
+// 签到接口配置弹窗：步骤说明 + 需要填到平台的地址 + 输入框 + 校验文件上传
+const copyText = t => navigator.clipboard.writeText(t).then(() => toast('已复制'), () => toast('复制失败，请手动选择'));
+async function openProv(name) {
+  const d = await api('/api/providers'); const p = d.list.find(x => x.name === name); if (!p) return;
+  const host = d.base.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const copyRow = (label, v) => `<div class="pv-sec">${label}</div><div class="pv-copy"><code title="${esc(v)}">${esc(v)}</code><button class="btn sm" type="button" onclick="copyText('${esc(v)}')">复制</button></div>`;
+  let body = '';
+  if (!d.https) body += `<div class="pv-warn">现在的地址是 ${esc(d.base)}，不是 https 域名。${esc(p.app)}授权要求公网 https 域名${p.verifyFile ? '（且需已备案）' : ''}，请先用域名部署，再从域名打开后台配置。</div>`;
+  body += `<ol class="pv-steps">${p.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>`;
+  body += p.verifyFile ? copyRow('授权域名（填到平台）', host) : copyRow('回调地址（填到平台）', p.callback);
+  if (p.verifyFile) body += copyRow('回调地址（备查）', p.callback);
+  body += `<div class="pv-sec">平台给你的参数</div>` + p.fields.map(f => `<div class="pv-f"><label>${esc(f.label)}</label><input class="input" id="pv_${f.key}" ${f.secret ? 'type="password" autocomplete="new-password"' : 'autocomplete="off"'} value="${esc(f.value)}" placeholder="${f.secret ? (f.set ? esc(f.mask) + '，留空则不修改' : '') : ''}"><div class="s">${esc(f.hint)}</div></div>`).join('');
+  if (p.verifyFile) body += `<div class="pv-sec">域名校验文件</div><div class="pv-copy"><code id="pvVf">${d.verifyFiles.length ? esc(d.verifyFiles.join('、')) : '还没有上传'}</code><button class="btn sm" type="button" onclick="$('pvFile').click()">上传 .txt</button></div><input type="file" id="pvFile" accept=".txt,text/plain" hidden onchange="upVerify(this)">`;
+  if (p.enabled) body += `<div class="row" style="margin-top:14px"><button class="btn sm" type="button" onclick="clearProv('${p.name}')">清除这个接口的配置</button></div>`;
+  $('dlg').querySelector('.dlg-box').classList.add('wide');
+  const ok = await ask({ title: `配置${p.label}签到`, desc: `来宾用${esc(p.app)}扫码时自动授权，带出真实姓名和头像；没配置时自动退回自填。`, body, ok: '保存' });
+  $('dlg').querySelector('.dlg-box').classList.remove('wide');
+  if (!ok) return;
+  const values = {}; p.fields.forEach(f => values[f.key] = $('pv_' + f.key).value.trim());
+  const miss = p.fields.filter(f => !values[f.key] && !(f.secret && f.set)).map(f => f.label);
+  const r = await api('/api/providers/' + name, 'PUT', { values });
+  if (r && r.error) return toast(r.error);
+  toast(miss.length ? `已保存，还缺：${miss.join('、')}` : `${p.label}已启用`); load();
+}
+async function clearProv(name) {
+  $('dlgNo').click();
+  if (!await ask({ title: '清除这个接口的配置？', desc: '清除后该 App 扫码会退回自填签到。', ok: '清除', danger: true })) return;
+  await api('/api/providers/' + name, 'PUT', { clear: true }); toast('已清除'); load();
+}
+async function upVerify(inp) {
+  const f = inp.files[0]; inp.value = ''; if (!f) return;
+  const r = await fetch('/api/verify-file?name=' + encodeURIComponent(f.name), { method: 'POST', headers: { 'x-admin': K, 'content-type': 'application/octet-stream' }, body: f }).then(r => r.json());
+  if (r.error) return toast(r.error);
+  $('pvVf').textContent = f.name + ' 已上传'; toast('已上传，回平台点校验即可');
+}
 // 通用确认弹窗
 function ask({ title, desc = '', body = '', ok = '确定', danger = false }) {
   return new Promise(done => {

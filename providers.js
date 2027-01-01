@@ -11,7 +11,19 @@ function must(d, ok, msg) { if (!ok) throw new Error(msg + ' ' + JSON.stringify(
 
 // 1) 微信公众号（认证服务号 / 测试号）网页授权 snsapi_userinfo
 const wechat = {
-  name: 'wechat', label: '微信服务号',
+  name: 'wechat', label: '微信服务号', app: '微信',
+  fields: [
+    { key: 'appId', label: 'AppID', hint: '公众平台 → 设置与开发 → 基本配置' },
+    { key: 'appSecret', label: 'AppSecret', secret: true, hint: '同一页面，只显示一次，注意保存' },
+  ],
+  verifyFile: true,
+  steps: [
+    '需要已认证的服务号（调试可用公众平台「测试号」，来宾要先关注）',
+    '设置与开发 → 公众号设置 → 功能设置 → 网页授权域名，填下面的域名',
+    '平台给的 MP_verify_xxx.txt 校验文件在下面上传，再回平台点校验',
+    '如要求 IP 白名单，填服务器公网 IP',
+    '微信只给昵称不一定是真名；开了员工名单时建议用自填',
+  ],
   enabled: c => !!(c.wechat && c.wechat.appId && c.wechat.appSecret),
   match: ua => /MicroMessenger/i.test(ua) && !/wxwork/i.test(ua),
   authorizeUrl: (c, redirect, state) =>
@@ -35,7 +47,19 @@ async function wecomAccess(c) {
   return d.access_token;
 }
 const wecom = {
-  name: 'wecom', label: '企业微信',
+  name: 'wecom', label: '企业微信', app: '企业微信',
+  fields: [
+    { key: 'corpId', label: '企业 ID（corpId）', hint: '管理后台 → 我的企业 → 企业信息' },
+    { key: 'agentId', label: 'AgentId', hint: '应用管理 → 自建应用详情' },
+    { key: 'secret', label: 'Secret', secret: true, hint: '同一页面，点「查看」后在企业微信里接收' },
+  ],
+  verifyFile: true,
+  steps: [
+    '管理后台 → 应用管理 → 自建 → 创建应用',
+    '应用详情 → 网页授权及 JS-SDK → 可信域名，填下面的域名；校验文件在下面上传',
+    '应用详情 → 企业可信 IP，填服务器公网 IP',
+    '应用的「可见范围」要包含参会员工',
+  ],
   enabled: c => !!(c.wecom && c.wecom.corpId && c.wecom.agentId && c.wecom.secret),
   match: ua => /wxwork/i.test(ua),
   authorizeUrl: (c, redirect, state) =>
@@ -57,7 +81,17 @@ const wecom = {
 
 // 3) 飞书 / Lark 网页应用
 const feishu = {
-  name: 'feishu', label: '飞书',
+  name: 'feishu', label: '飞书', app: '飞书',
+  fields: [
+    { key: 'appId', label: 'App ID', hint: '开放平台 → 应用 → 凭证与基础信息' },
+    { key: 'appSecret', label: 'App Secret', secret: true, hint: '同一页面' },
+  ],
+  steps: [
+    '飞书开放平台 → 创建企业自建应用 → 添加「网页应用」能力',
+    '安全设置 → 重定向 URL，添加下面的回调地址',
+    '权限管理 → 开通获取用户基本信息（姓名、头像）',
+    '版本管理与发布 → 发布，可用范围包含参会员工',
+  ],
   enabled: c => !!(c.feishu && c.feishu.appId && c.feishu.appSecret),
   match: ua => /Feishu|Lark/i.test(ua),
   authorizeUrl: (c, redirect, state) =>
@@ -76,7 +110,17 @@ const feishu = {
 
 // 4) 钉钉（新版 OAuth2）
 const dingtalk = {
-  name: 'dingtalk', label: '钉钉',
+  name: 'dingtalk', label: '钉钉', app: '钉钉',
+  fields: [
+    { key: 'clientId', label: 'Client ID（原 AppKey）', hint: '开发者后台 → 应用 → 凭证与基础信息' },
+    { key: 'clientSecret', label: 'Client Secret（原 AppSecret）', secret: true, hint: '同一页面' },
+  ],
+  steps: [
+    '钉钉开发者后台 → 创建企业内部应用',
+    '安全设置 / 登录与分享 → 添加下面的回调地址',
+    '权限管理 → 开通个人信息读权限（姓名、头像）',
+    '发布应用，可见范围包含参会员工',
+  ],
   enabled: c => !!(c.dingtalk && c.dingtalk.clientId && c.dingtalk.clientSecret),
   match: ua => /DingTalk/i.test(ua),
   authorizeUrl: (c, redirect, state) =>
@@ -111,4 +155,6 @@ function initialsAvatar(name, seed) {
   return 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64');
 }
 
-module.exports = { list, byName, pick, initialsAvatar };
+function resetCache() { wecomToken = { v: null, exp: 0 }; }
+
+module.exports = { list, byName, pick, initialsAvatar, resetCache };
