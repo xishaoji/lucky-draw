@@ -25,16 +25,21 @@
   </div>
 </div>
 <script src="/avatars.js"></script>
+<script src="/namecard.js"></script>
 <script>
 const q = new URLSearchParams(location.search);
 if (q.get('err')) document.getElementById('err').textContent = q.get('err');
 fetch('/api/state').then(r => r.json()).then(s => { document.getElementById('brand').textContent = s.title; document.title = s.title + ' · 签到'; if (s.settings && s.settings.rosterOnly) document.getElementById('name').placeholder = '真实姓名（需与员工名单一致）'; });
-let avatar = null, uploaded = false, kind = 'scene', genSvg = '', pic = '', PICS = { scene: [], art: [] };
+let avatar = null, uploaded = false, kind = 'scene', genSvg = '', pic = '', PICS = { scene: [], art: [] }, ncStyle = '', ncSeed = 0;
+const ncCanvas = document.createElement('canvas'); ncCanvas.width = ncCanvas.height = 360;
+// 名字头像：星空 / 极光 / 极简 / 流光 / 水墨 / 霓虹 随机一种，「换一张」换风格
+function nameCard(n) { if (typeof NameCard === 'undefined') return AutoAvatar.toJpeg(AutoAvatar.make('name', n)); NameCard.paint(ncCanvas, n || '你的名字', ncStyle, ncSeed); return Promise.resolve(ncCanvas.toDataURL('image/jpeg', 0.9)); }
+function nextStyle() { if (typeof NameCard === 'undefined') return; const L = NameCard.STYLES.filter(x => x !== ncStyle); ncStyle = L[Math.floor(Math.random() * L.length)]; ncSeed = Math.floor(Math.random() * 1e9); }
 const $ = id => document.getElementById(id);
 function gen() {
   if (uploaded) return;
   avatar = null;
-  if (kind === 'name') { pic = ''; genSvg = AutoAvatar.make('name', $('name').value); $('preview').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(genSvg); return; }
+  if (kind === 'name') { pic = ''; if (!ncStyle) nextStyle(); nameCard($('name').value.trim()).then(u => { if (kind === 'name' && !uploaded) $('preview').src = u; }); return; }
   const list = PICS[kind]; if (!list.length) return;
   let n = list[Math.floor(Math.random() * list.length)];
   if (list.length > 1) while (n === pic) n = list[Math.floor(Math.random() * list.length)];
@@ -45,7 +50,7 @@ function setKind(k) {
   [...$('kinds').children].forEach(b => b.classList.toggle('on', b.dataset.k === k));
   gen();
 }
-$('kinds').onclick = e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; if (k === 'again') { uploaded = false; gen(); } else setKind(k); };
+$('kinds').onclick = e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; if (k === 'again') { uploaded = false; if (kind === 'name') nextStyle(); gen(); } else setKind(k); };
 $('name').addEventListener('input', () => { if (kind === 'name' && !uploaded) gen(); });
 fetch('/api/state').then(r => r.json()).then(s => {
   PICS.scene = s.scenery || []; PICS.art = s.art || [];
@@ -72,7 +77,7 @@ $('file').onchange = e => {
 document.getElementById('go').onclick = async () => {
   const name = document.getElementById('name').value.trim();
   if (!name) return alert('请填写昵称');
-  if (!uploaded) { try { if (kind === 'name') { pic = ''; avatar = await AutoAvatar.toJpeg(AutoAvatar.make('name', name)); } else avatar = await picToJpeg(pic); } catch (e) { avatar = null; } }
+  if (!uploaded) { try { if (kind === 'name') { pic = ''; avatar = await nameCard(name); } else avatar = await picToJpeg(pic); } catch (e) { avatar = null; } }
   const btn = document.getElementById('go'); btn.disabled = true; btn.textContent = '提交中';
   const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, avatar, pic: uploaded ? '' : pic, dept: document.getElementById('dept').value }) });
