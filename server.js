@@ -131,6 +131,10 @@ app.use('/scenery', express.static(SCENERY_DIR, { maxAge: '30d' }));
 const ART_DIR = path.join(__dirname, 'seed', 'art');
 const ART = fs.existsSync(ART_DIR) ? fs.readdirSync(ART_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/art/' + f) : [];
 app.use('/art', express.static(ART_DIR, { maxAge: '30d' }));
+// 名字头像的背景图
+const NAMEBG_DIR = path.join(__dirname, 'seed', 'namebg');
+const NAMEBG = fs.existsSync(NAMEBG_DIR) ? fs.readdirSync(NAMEBG_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/namebg/' + f) : [];
+app.use('/namebg', express.static(NAMEBG_DIR, { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 // 微信 / 企业微信的域名校验文件（后台上传，放在数据目录，Docker 升级也不丢）
 const VERIFY_DIR = path.join(DATA_DIR, 'verify');
@@ -222,7 +226,7 @@ app.get('/api/state', (req, res) => {
     round: roundPublic(),
     checkinUrl: `${baseUrl(req).url}/checkin`,
     urlOk: baseUrl(req).ok, urlFixed: !!FIXED_URL,
-    scenery: SCENERY, art: ART,
+    scenery: SCENERY, art: ART, namebg: NAMEBG,
     screen: screenState,
     providers: providers.list.map(p => ({ name: p.name, label: p.label, enabled: p.enabled(config) })),
   });

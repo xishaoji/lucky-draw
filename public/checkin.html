@@ -30,12 +30,17 @@
 const q = new URLSearchParams(location.search);
 if (q.get('err')) document.getElementById('err').textContent = q.get('err');
 fetch('/api/state').then(r => r.json()).then(s => { document.getElementById('brand').textContent = s.title; document.title = s.title + ' · 签到'; if (s.settings && s.settings.rosterOnly) document.getElementById('name').placeholder = '真实姓名（需与员工名单一致）'; });
-let avatar = null, uploaded = false, kind = 'scene', genSvg = '', pic = '', PICS = { scene: [], art: [] }, ncStyle = '', ncSeed = 0;
+let avatar = null, uploaded = false, kind = 'scene', genSvg = '', pic = '', PICS = { scene: [], art: [], namebg: [] }, ncStyle = '';
 const ncCanvas = document.createElement('canvas'); ncCanvas.width = ncCanvas.height = 360;
-// 名字头像：星空 / 极光 / 极简 / 流光 / 水墨 / 霓虹 随机一种，「换一张」换风格
-function nameCard(n) { if (typeof NameCard === 'undefined') return AutoAvatar.toJpeg(AutoAvatar.make('name', n)); NameCard.paint(ncCanvas, n || '你的名字', ncStyle, ncSeed); return Promise.resolve(ncCanvas.toDataURL('image/jpeg', 0.9)); }
-function nextStyle() { if (typeof NameCard === 'undefined') return; const L = NameCard.STYLES.filter(x => x !== ncStyle); ncStyle = L[Math.floor(Math.random() * L.length)]; ncSeed = Math.floor(Math.random() * 1e9); }
-const $ = id => document.getElementById(id);
+// 名字头像：内置背景图随机一张 + 纯白名字，「换一张」换背景
+const bgCache = {};
+const loadImg = src => bgCache[src] || (bgCache[src] = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }));
+async function nameCard(n) {
+  if (typeof NameCard === 'undefined') return AutoAvatar.toJpeg(AutoAvatar.make('name', n));
+  let bg = null; try { if (ncStyle) bg = await loadImg(ncStyle); } catch (e) {}
+  NameCard.paint(ncCanvas, n, bg); return ncCanvas.toDataURL('image/jpeg', 0.9);
+}
+function nextStyle() { const L = PICS.namebg.filter(x => x !== ncStyle); if (L.length) ncStyle = L[Math.floor(Math.random() * L.length)]; }
 function gen() {
   if (uploaded) return;
   avatar = null;
@@ -53,7 +58,7 @@ function setKind(k) {
 $('kinds').onclick = e => { const k = e.target.dataset && e.target.dataset.k; if (!k) return; if (k === 'again') { uploaded = false; if (kind === 'name') nextStyle(); gen(); } else setKind(k); };
 $('name').addEventListener('input', () => { if (kind === 'name' && !uploaded) gen(); });
 fetch('/api/state').then(r => r.json()).then(s => {
-  PICS.scene = s.scenery || []; PICS.art = s.art || [];
+  PICS.scene = s.scenery || []; PICS.art = s.art || []; PICS.namebg = s.namebg || [];
   if (!PICS.art.length) $('kinds').querySelector('[data-k=art]').remove();
   if (!PICS.scene.length) setKind(PICS.art.length ? 'art' : 'name'); else gen();
 });
