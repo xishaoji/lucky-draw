@@ -30,6 +30,7 @@
 const q = new URLSearchParams(location.search);
 if (q.get('err')) document.getElementById('err').textContent = q.get('err');
 fetch('/api/state').then(r => r.json()).then(s => { document.getElementById('brand').textContent = s.title; document.title = s.title + ' · 签到'; if (s.settings && s.settings.rosterOnly) document.getElementById('name').placeholder = '真实姓名（需与员工名单一致）'; });
+const $ = id => document.getElementById(id);
 let avatar = null, uploaded = false, kind = 'scene', genSvg = '', pic = '', PICS = { scene: [], art: [], namebg: [] }, ncStyle = '';
 const ncCanvas = document.createElement('canvas'); ncCanvas.width = ncCanvas.height = 360;
 // 名字头像：内置背景图随机一张 + 纯白名字，「换一张」换背景
