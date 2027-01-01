@@ -1,0 +1,49 @@
+// 冒烟测试：启动服务 → 签到 → 彩排数据 → 抽奖 → 揭晓，确认核心流程可用（node --test）
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+
+const PORT = 3900 + Math.floor(Math.random() * 90), BASE = `http://127.0.0.1:${PORT}`, KEY = 'ci-test';
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ld-'));
+let srv;
+const api = async (m, p, body, admin = true) => {
+  const r = await fetch(BASE + p, { method: m, headers: { 'content-type': 'application/json', ...(admin ? { 'x-admin': KEY } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = t; }
+  return { status: r.status, body: j };
+};
+
+before(async () => {
+  srv = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(PORT), DATA_DIR: dir, CONFIG: path.join(dir, 'none.json'), ADMIN_PASSWORD: KEY, PUBLIC_URL: BASE }, stdio: 'inherit' });
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/api/state')).ok) return; } catch {} await new Promise(r => setTimeout(r, 200)); }
+  throw new Error('服务 10 秒内没启动');
+});
+after(() => { srv && srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('页面都能打开', async () => {
+  for (const p of ['/screen.html', '/admin.html', '/checkin', '/qr', '/api/qr.svg']) assert.strictEqual((await fetch(BASE + p)).status, 200, p);
+});
+test('后台接口要口令', async () => {
+  assert.strictEqual((await api('POST', '/api/mock', { n: 1 }, false)).status, 401);
+});
+test('手机签到', async () => {
+  const r = await api('POST', '/api/checkin', { name: '测试员', dept: '研发' }, false);
+  assert.ok(r.status < 300, JSON.stringify(r.body));
+});
+test('一键彩排后抽奖并揭晓，中奖者不重复', async () => {
+  assert.ok((await api('POST', '/api/mock', { n: 60 })).status < 300);
+  assert.ok((await api('POST', '/api/oneclick/rehearsal', {})).status < 300);
+  const st = (await api('GET', '/api/state')).body;
+  assert.ok(st.prizes && st.prizes.length >= 1, '彩排应有奖项');
+  const prize = st.prizes.find(p => p.mode !== 'race') || st.prizes[0];
+  const start = await api('POST', '/api/round/start', { prizeId: prize.id });
+  assert.strictEqual(start.status, 200, JSON.stringify(start.body));
+  const ids = start.body.round.winners.map(w => w.id);
+  assert.ok(ids.length >= 1);
+  assert.strictEqual(new Set(ids).size, ids.length);
+  assert.strictEqual((await api('POST', '/api/round/reveal', {})).status, 200);
+});
+test('导出 CSV', async () => {
+  const r = await fetch(BASE + '/api/export.csv?key=' + KEY);
+  assert.strictEqual(r.status, 200);
+});

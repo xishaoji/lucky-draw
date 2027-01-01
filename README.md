@@ -79,12 +79,14 @@ bash install.sh
 
 ## Docker
 
-装好 Docker 后，在项目目录里：
+不需要源码：镜像由 GitHub Actions 在测试通过后自动构建，发布在 `ghcr.io/xishaoji/lucky-draw`（amd64 / arm64 都有）。
+
+只要一个 `docker-compose.yml`（仓库里那份），放进任意空目录：
 
 ```bash
 # 1. 打开 docker-compose.yml，改 PUBLIC_URL（手机能打开的地址）、ADMIN_PASSWORD、TITLE
-# 2. 构建并启动
-docker compose up -d --build
+# 2. 拉取并启动
+docker compose up -d
 # 查看日志 / 停止
 docker compose logs -f
 docker compose down
@@ -93,16 +95,17 @@ docker compose down
 或者不用 compose：
 
 ```bash
-docker build -t lucky-draw .
 docker run -d --name lucky-draw --restart unless-stopped -p 3000:3000 \
   -e PUBLIC_URL=http://192.168.1.10:3000 -e ADMIN_PASSWORD=你的口令 -e TITLE=年会抽奖 \
-  -v "$PWD/data:/data" lucky-draw
+  -v "$PWD/data:/data" ghcr.io/xishaoji/lucky-draw:latest
 ```
 
+- 镜像标签：`latest` 是 main 分支最新版；每次提交还有短提交号标签（如 `sha-772e284`）；打 `v1.2.0` tag 时发布 `1.2.0` 和 `1.2`，正式场合建议固定版本号
 - 所有数据（签到、中奖、头像、音乐、背景、归档）在挂载的 `./data` 目录里，删容器、升级镜像都不会丢
 - 容器里拿不到本机局域网 IP，**PUBLIC_URL 一定要填**，否则二维码地址不对
 - 要接企业微信、飞书等签到接口：把 `config.json` 放进 `./data/`，重启容器生效（文件里的值优先于环境变量）
-- 升级：换成新代码后 `docker compose up -d --build`
+- 升级：`docker compose pull && docker compose up -d`
+- 想用源码自己构建：把 compose 里的 `image:` 换成 `build: .`，再 `docker compose up -d --build`
 
 ## 部署到服务器（可选）
 

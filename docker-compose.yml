@@ -1,9 +1,10 @@
-# 用法：改好下面三项，然后 docker compose up -d
+# 用法：改好下面三项，然后 docker compose up -d（会自动从 GHCR 拉取镜像，不用源码）
+# 升级：docker compose pull && docker compose up -d
 # 大屏 http://<PUBLIC_URL>/screen.html   后台 /admin.html
 services:
   lucky-draw:
-    build: .
-    image: lucky-draw:latest
+    # 官方镜像，GitHub 测试通过后自动发布；想用源码自己构建，把这行换成 build: .
+    image: ghcr.io/xishaoji/lucky-draw:latest
     container_name: lucky-draw
     restart: unless-stopped
     ports:

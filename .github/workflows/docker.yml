@@ -1,0 +1,80 @@
+# 推到 main：先跑测试，通过后构建 Docker 镜像（amd64 + arm64）并发布到 GHCR
+# 打 v1.0.0 这类 tag 时额外发布版本号标签；PR 只跑测试不发布
+name: 测试并发布镜像
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/lucky-draw
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      # 先在本机构建一份 amd64，启动容器确认健康检查通过
+      - name: 构建并试运行
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: lucky-draw:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: 容器冒烟测试
+        run: |
+          docker run -d --name ld -p 3000:3000 -e ADMIN_PASSWORD=ci -e PUBLIC_URL=http://localhost:3000 lucky-draw:ci
+          for i in $(seq 1 30); do curl -fs http://localhost:3000/api/state >/dev/null && break; sleep 1; done
+          curl -fs http://localhost:3000/api/state >/dev/null || { docker logs ld; exit 1; }
+          curl -fs http://localhost:3000/screen.html >/dev/null
+          docker rm -f ld
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha,format=short
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - name: 发布多架构镜像
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
