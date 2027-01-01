@@ -370,7 +370,7 @@ function sqSprite(p) {
   let s = SQ.get(pk(p)); if (s) return s;
   const S2 = 128, c = document.createElement('canvas'); c.width = c.height = S2; const x = c.getContext('2d');
   x.beginPath(); x.roundRect(2, 2, S2 - 4, S2 - 4, 28); x.save(); x.clip();
-  const k = Math.max(S2 / i.width, S2 / i.height); if (p.scenery) x.filter = 'saturate(.8) brightness(.78)'; x.drawImage(i, (S2 - i.width * k) / 2, (S2 - i.height * k) / 2, i.width * k, i.height * k);
+  const k = Math.max(S2 / i.width, S2 / i.height); if (p.scenery) x.filter = 'saturate(.75) brightness(.66)'; x.drawImage(i, (S2 - i.width * k) / 2, (S2 - i.height * k) / 2, i.width * k, i.height * k);
   const g = x.createLinearGradient(0, 0, 0, S2); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.12)'); x.fillStyle = g; x.fillRect(0, 0, S2, S2); x.restore();
   x.beginPath(); x.roundRect(2.5, 2.5, S2 - 5, S2 - 5, 28); x.strokeStyle = 'rgba(255,255,255,.22)'; x.lineWidth = 2; x.stroke();
   SQ.set(pk(p), c); return c;
@@ -400,7 +400,9 @@ function buildSphere() {
   // 每人一块、随机位置；剩下的位置用风景照铺满（没有风景照时才重复头像）
   const order = tiles.map((_, i) => i).sort(() => Math.random() - .5);
   const scnP = scn.slice().sort(() => Math.random() - .5).map((u, k) => ({ id: 'scn' + k, avatar: u, name: '', scenery: true }));
-  order.forEach((ti, n) => { tiles[ti].p = n < shuffled.length ? shuffled[n] : scnP.length ? scnP[(n - shuffled.length) % scnP.length] : shuffled[n % shuffled.length]; });
+  // 真人头像每人最多 4 块（人多时自然铺满，约 110 人以上全是真人）；其余位置才用风景照
+  const MAXREP = 4, real = Math.min(tiles.length, shuffled.length * (scnP.length ? MAXREP : Infinity));
+  order.forEach((ti, n) => { tiles[ti].p = n < real ? shuffled[n % shuffled.length] : scnP[(n - real) % scnP.length]; });
   B.tiles = tiles;
   // 经纬线（玻璃上的细线）
   B.grid = [];
@@ -795,7 +797,7 @@ function drawTile(x, q, P, t, back) {
   }
   x.save();
   if (glow) { x.globalCompositeOperation = 'lighter'; const gr = x.createRadialGradient(cx0, cy0, 0, cx0, cy0, Math.abs(a) * 2.2); gr.addColorStop(0, `rgba(${flat ? '235,228,210' : '255,255,255'},${(flat ? .28 : .5) * glow})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.beginPath(); x.arc(cx0, cy0, Math.abs(a) * 2.2, 0, 6.3); x.fill(); x.globalCompositeOperation = 'source-over'; }
-  x.globalAlpha = alpha * (back && tt.p.scenery ? .5 : 1);
+  x.globalAlpha = alpha * (back && tt.p.scenery ? .4 : 1);
   // 厚度：沿法线往球里偏一点画出硬币侧边，侧面越斜越明显
   if (flat) { // 圆角方块，正面按朝向轻微压暗，边缘自然融进黑色背景
     if (!back && !lift) { shade = Math.min(.72, (1 - q.Z) * .72 + (1 - lam) * .12); const e = Math.min(1, Math.max(0, (q.Z - .02) / .3)); x.globalAlpha *= e * e * (3 - 2 * e); }
