@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>彩球抽奖</title>
+<style>
+  html,body{margin:0;height:100%;background:#05050a;overflow:hidden;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#fff}
+  canvas{display:block;width:100vw;height:100vh}
+  #hint{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);font-size:13px;color:rgba(255,255,255,.38);letter-spacing:.08em;pointer-events:none}
+  #go{position:fixed;left:50%;top:5vh;transform:translateX(-50%);font-size:clamp(18px,2.2vw,30px);letter-spacing:.3em;color:rgba(255,255,255,.82);pointer-events:none;text-shadow:0 0 24px rgba(255,255,255,.25)}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="go">彩球抽奖</div>
+<div id="hint">空格 / 点击：开始抽取 · R：重来 · 预览模式，结果不记入</div>
+<script>
+const cv = document.getElementById('c'), x = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const COLORS = [ // 亮面, 主色, 暗边
+  ['#ffb3a8', '#f0442f', '#7a150c'], ['#ffd08a', '#f47a1f', '#7c330a'], ['#c9ff9a', '#5bc733', '#1f5a10'],
+  ['#aee3ff', '#2f9be8', '#0c3a6e'], ['#ffb3ec', '#e83fb4', '#6e0f52'], ['#ffffff', '#e6e8ef', '#7d8293'],
+  ['#d8c2ff', '#8d5bea', '#371a78'], ['#fff2a0', '#f2c12a', '#7a5a06'],
+];
+const img = {}; const getImg = u => { if (!u) return null; if (!img[u]) { const i = new Image(); i.src = u; img[u] = i; } return img[u].complete && img[u].naturalWidth ? img[u] : null; };
+
+let people = [], prizes = [], balls = [], winners = [], won = new Set();
+let G = { cx: 0, cy: 0, R: 0, br: 0 };
+let phase = 'idle', t0 = 0, mix = 0, cur = null; // cur: 当前出球 {ball, person, prize, t}
+
+async function load() {
+  let s = {};
+  try { s = await (await fetch('/api/state')).json(); } catch (e) {}
+  people = (s.participants || []).slice().sort((a, b) => a.at - b.at).map((p, i) => ({ ...p, no: i + 1 }));
+  if (new URLSearchParams(location.search).has('demo') || people.length < 8)
+    people = Array.from({ length: 80 }, (_, i) => ({ id: 'd' + i, no: i + 1, name: '嘉宾' + (i + 1), avatar: `/avatars/mock-${(i % 70) + 1}.jpg` }));
+  const w = s.winners || [];
+  prizes = (s.prizes || []).map(p => ({ name: p.name, gift: p.gift, left: Math.max(0, p.count - w.filter(x => x.prizeId === p.id).length) })).filter(p => p.left > 0);
+  if (!prizes.length) prizes = [{ name: '特等奖', left: 1 }, { name: '一等奖', left: 3 }, { name: '二等奖', left: 5 }, { name: '三等奖', left: 10 }];
+  people.forEach(p => getImg(p.avatar));
+  layout(); makeBalls();
+}
+
+function layout() {
+  DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR; x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const R = Math.min(W * 0.27, H * 0.3);
+  const k = G.R ? R / G.R : 1;
+  balls.forEach(b => { b.x = (b.x - G.cx) * k; b.y = (b.y - G.cy) * k; });
+  G = { cx: W * 0.36, cy: H * 0.46, R, br: G.br };
+  balls.forEach(b => { b.x += G.cx; b.y += G.cy; });
+  if (balls.length) { const n = balls.length; G.br = Math.min(R * 0.13, R * Math.sqrt(0.3 / n)); balls.forEach(b => b.r = G.br); }
+}
+
+function makeBalls() {
+  const pool = people.filter(p => !won.has(p.id));
+  const n = Math.min(60, pool.length);
+  G.br = Math.min(G.R * 0.13, G.R * Math.sqrt(0.3 / Math.max(n, 1)));
+  const pick = shuffle(pool.slice()).slice(0, n);
+  balls = pick.map((p, i) => {
+    const a = Math.random() * Math.PI * 2, d = Math.random() * (G.R - G.br) * 0.9;
+    return { p, x: G.cx + Math.cos(a) * d * 0.7, y: G.cy + G.R * 0.35 - Math.random() * G.R * 0.5, vx: 0, vy: 0, r: G.br, c: COLORS[i % COLORS.length], phi: Math.random() * 6.28, spin: Math.random() * 6.28 };
+  });
+}
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+
+// ---------- 物理 ----------
+function step(dt) {
+  const g = G.R * 2.4, R = G.R;
+  for (const b of balls) {
+    b.vy += g * dt;
+    if (mix > 0) { // 底部吹气 + 随机扰动
+      const low = (b.y - G.cy) / R;
+      if (low > -0.15) b.vy -= g * (Math.random() < 0.5 ? Math.random() * 12 : 0.4) * mix * dt * (low + 0.4);
+      b.vx += (Math.random() - 0.5) * g * 16 * mix * dt;
+      b.vx += (b.y - G.cy) / R * g * 0.8 * mix * dt; // 轻微涡旋
+    }
+    b.vx *= 0.998; b.vy *= 0.998;
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    b.phi += b.vx * dt / b.r; b.spin += b.vy * dt / b.r * 0.3;
+    const dx = b.x - G.cx, dy = b.y - G.cy, d = Math.hypot(dx, dy), lim = R - b.r - 3;
+    if (d > lim) {
+      const nx = dx / d, ny = dy / d; b.x = G.cx + nx * lim; b.y = G.cy + ny * lim;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn > 0) { const e = mix > 0 ? 0.85 : 0.45; b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny; b.vx *= 0.96; }
+    }
+  }
+  for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+    const a = balls[i], c = balls[j], dx = c.x - a.x, dy = c.y - a.y, m = a.r + c.r, d2 = dx * dx + dy * dy;
+    if (d2 >= m * m || d2 === 0) continue;
+    const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, o = (m - d) / 2;
+    a.x -= nx * o; a.y -= ny * o; c.x += nx * o; c.y += ny * o;
+    const vn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+    if (vn < 0) { const e = mix > 0 ? 0.9 : 0.5, jv = -(1 + e) * vn / 2; a.vx -= jv * nx; a.vy -= jv * ny; c.vx += jv * nx; c.vy += jv * ny; }
+  }
+}
+
+// ---------- 绘制 ----------
+function drawBall(bx, by, r, c, no, phi, spin, alpha = 1) {
+  x.save(); x.globalAlpha = alpha; x.translate(bx, by);
+  const gr = x.createRadialGradient(-r * 0.38, -r * 0.42, r * 0.08, 0, 0, r);
+  gr.addColorStop(0, c[0]); gr.addColorStop(0.45, c[1]); gr.addColorStop(1, c[2]);
+  x.fillStyle = gr; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
+  // 号码贴（随滚动转到侧面压扁）
+  const cp = Math.cos(phi), sp = Math.sin(phi);
+  if (cp > -0.15) {
+    x.save(); x.beginPath(); x.arc(0, 0, r, 0, 7); x.clip();
+    x.rotate(Math.sin(spin) * 0.5); x.translate(sp * r * 0.55, 0); x.scale(Math.max(0.08, cp), 1);
+    x.fillStyle = 'rgba(255,255,255,.96)'; x.beginPath(); x.arc(0, 0, r * 0.52, 0, 7); x.fill();
+    if (cp > 0.25) { x.fillStyle = '#1a1a22'; x.font = `700 ${r * (no > 99 ? 0.42 : 0.55)}px "DIN Alternate","Arial Narrow",system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(no, 0, r * 0.04); }
+    x.restore();
+  }
+  // 高光
+  const hl = x.createRadialGradient(-r * 0.35, -r * 0.45, 0, -r * 0.35, -r * 0.45, r * 0.55);
+  hl.addColorStop(0, 'rgba(255,255,255,.75)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = hl; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1; x.beginPath(); x.arc(0, 0, r - 0.5, 0, 7); x.stroke();
+  x.restore();
+}
+
+function drawAvatarBall(bx, by, r, c, p, alpha = 1) {
+  x.save(); x.globalAlpha = alpha; x.translate(bx, by);
+  x.fillStyle = c[1]; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
+  const im = getImg(p.avatar);
+  x.save(); x.beginPath(); x.arc(0, 0, r * 0.86, 0, 7); x.clip();
+  if (im) { const s = Math.max(2 * r / im.naturalWidth, 2 * r / im.naturalHeight); x.drawImage(im, -im.naturalWidth * s / 2, -im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); }
+  else { x.fillStyle = '#222'; x.fill(); x.fillStyle = '#fff'; x.font = `600 ${r * 0.6}px system-ui`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(p.name.slice(-2), 0, 0); }
+  x.restore();
+  const hl = x.createRadialGradient(-r * 0.35, -r * 0.45, 0, -r * 0.35, -r * 0.45, r * 0.8);
+  hl.addColorStop(0, 'rgba(255,255,255,.42)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = hl; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
+  x.restore();
+}
+
+const bokeh = Array.from({ length: 14 }, (_, i) => ({ x: Math.random(), y: 0.55 + Math.random() * 0.45, r: 0.03 + Math.random() * 0.06, c: COLORS[i % 7][1], s: Math.random() * 6 }));
+function drawStage(t) {
+  x.fillStyle = '#05050a'; x.fillRect(0, 0, W, H);
+  // 远处虚化的彩球
+  x.save(); x.filter = `blur(${Math.min(W, H) * 0.025}px)`;
+  for (const b of bokeh) { x.globalAlpha = 0.13 + 0.04 * Math.sin(t / 1400 + b.s); x.fillStyle = b.c; x.beginPath(); x.arc(((b.x + t / 900000 * (b.s - 3)) % 1 + 1) % 1 * W, b.y * H, b.r * Math.min(W, H), 0, 7); x.fill(); }
+  x.restore();
+  const { cx, cy, R } = G;
+  // 顶光
+  x.save(); x.globalCompositeOperation = 'lighter'; x.filter = `blur(${Math.min(W, H) * 0.04}px)`;
+  const lg = x.createLinearGradient(0, 0, 0, cy + R * 1.3); lg.addColorStop(0, 'rgba(225,232,255,.13)'); lg.addColorStop(1, 'rgba(225,232,255,0)');
+  x.fillStyle = lg; x.beginPath(); x.moveTo(cx - R * 0.35, 0); x.lineTo(cx + R * 0.35, 0); x.lineTo(cx + R * 1.3, cy + R * 1.3); x.lineTo(cx - R * 1.3, cy + R * 1.3); x.fill();
+  x.restore();
+  const gl = x.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 1.8); gl.addColorStop(0, `rgba(200,210,255,${0.09 + 0.03 * Math.sin(t / 900)})`); gl.addColorStop(1, 'rgba(200,210,255,0)');
+  x.fillStyle = gl; x.fillRect(0, 0, W, H);
+  // 地面
+  const fy = cy + R * 1.42;
+  x.save(); x.translate(cx, fy); x.scale(1, 0.09); const fg = x.createRadialGradient(0, 0, 0, 0, 0, R * 1.8); fg.addColorStop(0, 'rgba(220,228,255,.28)'); fg.addColorStop(1, 'rgba(220,228,255,0)'); x.fillStyle = fg; x.beginPath(); x.arc(0, 0, R * 1.8, 0, 7); x.fill(); x.restore();
+}
+
+function drawGlobe(t) {
+  const { cx, cy, R } = G;
+  // 底座
+  const by = cy + R * 0.92, bh = R * 0.5, bw = R * 0.62;
+  const mg = x.createLinearGradient(cx - bw, 0, cx + bw, 0);
+  mg.addColorStop(0, '#1b2230'); mg.addColorStop(0.22, '#8d9bb3'); mg.addColorStop(0.42, '#e8eefa'); mg.addColorStop(0.6, '#5b6a84'); mg.addColorStop(1, '#151a24');
+  x.fillStyle = mg; x.beginPath(); x.moveTo(cx - bw * 0.62, by); x.lineTo(cx + bw * 0.62, by); x.lineTo(cx + bw * 0.8, by + bh * 0.82); x.lineTo(cx - bw * 0.8, by + bh * 0.82); x.fill();
+  for (let i = 0; i < 3; i++) { const yy = by + bh * (0.82 + i * 0.07); x.fillStyle = i % 2 ? '#2a3240' : mg; x.beginPath(); x.ellipse(cx, yy, bw * (0.82 + i * 0.03), R * 0.05, 0, 0, 7); x.fill(); }
+  x.fillStyle = 'rgba(0,0,0,.35)'; x.beginPath(); x.ellipse(cx, by, bw * 0.62, R * 0.045, 0, 0, 7); x.fill();
+  // 球内底部金属碗
+  x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+  const bg = x.createRadialGradient(cx, cy, R * 0.2, cx, cy, R);
+  bg.addColorStop(0, 'rgba(255,255,255,.015)'); bg.addColorStop(0.85, 'rgba(180,200,255,.04)'); bg.addColorStop(1, 'rgba(200,215,255,.12)');
+  x.fillStyle = bg; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+  const bowl = x.createLinearGradient(cx - R, 0, cx + R, 0); bowl.addColorStop(0, '#1d2a44'); bowl.addColorStop(0.35, '#6f8fc0'); bowl.addColorStop(0.5, '#b9cdf0'); bowl.addColorStop(0.7, '#48618c'); bowl.addColorStop(1, '#111a2c');
+  x.fillStyle = bowl; x.globalAlpha = 0.85; x.beginPath(); x.ellipse(cx, cy + R * 0.86, R * 0.72, R * 0.2, 0, 0, Math.PI); x.lineTo(cx - R * 0.72, cy + R * 0.86); x.fill(); x.globalAlpha = 1;
+  // 球
+  const sorted = balls.slice().sort((a, b) => a.y - b.y);
+  for (const b of sorted) drawBall(b.x, b.y, b.r, b.c, b.p.no, b.phi, b.spin);
+  x.restore();
+  // 玻璃
+  x.save();
+  const rim = x.createRadialGradient(cx, cy, R * 0.9, cx, cy, R); rim.addColorStop(0, 'rgba(210,225,255,0)'); rim.addColorStop(1, 'rgba(210,225,255,.28)');
+  x.fillStyle = rim; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.fill();
+  x.strokeStyle = 'rgba(235,242,255,.35)'; x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, R, 0, 7); x.stroke();
+  x.globalCompositeOperation = 'lighter';
+  x.lineCap = 'round';
+  x.strokeStyle = 'rgba(255,255,255,.32)'; x.lineWidth = R * 0.045; x.beginPath(); x.arc(cx, cy, R * 0.9, Math.PI * 1.08, Math.PI * 1.42); x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,.12)'; x.lineWidth = R * 0.02; x.beginPath(); x.arc(cx, cy, R * 0.9, Math.PI * 1.5, Math.PI * 1.6); x.stroke();
+  x.strokeStyle = 'rgba(190,210,255,.14)'; x.lineWidth = R * 0.03; x.beginPath(); x.arc(cx, cy, R * 0.93, Math.PI * 0.1, Math.PI * 0.45); x.stroke();
+  const sp = x.createRadialGradient(cx - R * 0.5, cy - R * 0.55, 0, cx - R * 0.5, cy - R * 0.55, R * 0.12); sp.addColorStop(0, 'rgba(255,255,255,.55)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = sp; x.beginPath(); x.arc(cx - R * 0.5, cy - R * 0.55, R * 0.12, 0, 7); x.fill();
+  x.restore();
+  // 顶部出球口
+  x.fillStyle = mg; x.beginPath(); x.ellipse(cx, cy - R + 2, R * 0.12, R * 0.035, 0, 0, 7); x.fill();
+}
+
+function drawReflection() {
+  const { cx, cy, R } = G, fy = cy + R * 1.42, h = R * 0.75;
+  x.save(); x.globalAlpha = 0.22; x.filter = 'blur(3px)';
+  x.beginPath(); x.rect(cx - R * 1.2, fy, R * 2.4, h); x.clip();
+  x.translate(0, 2 * fy); x.scale(1, -1);
+  x.drawImage(cv, (cx - R * 1.2) * DPR, (fy - h) * DPR, R * 2.4 * DPR, h * DPR, cx - R * 1.2, fy - h, R * 2.4, h);
+  x.restore();
+  const fade = x.createLinearGradient(0, fy, 0, fy + R * 0.8); fade.addColorStop(0, 'rgba(5,5,10,.2)'); fade.addColorStop(1, 'rgba(5,5,10,1)');
+  x.fillStyle = fade; x.fillRect(0, fy, W, R * 0.82);
+}
+
+// 出球路径：球口 → 弧线 → 右侧揭晓位
+function revealPos() { return { x: W * 0.74, y: H * 0.4, r: Math.min(W, H) * 0.13 }; }
+function drawReveal(t) {
+  if (!cur) return;
+  const e = (t - cur.t) / 1000, rp = revealPos();
+  const sx = G.cx, sy = G.cy - G.R - G.br;
+  let bx, by, r, flip = 0;
+  if (e < 0.5) { // 上浮到球口
+    const k = ease(e / 0.5); bx = cur.x0 + (sx - cur.x0) * k; by = cur.y0 + (sy - cur.y0) * k; r = G.br;
+  } else if (e < 1.7) { // 抛物线飞到揭晓位并放大
+    const k = ease((e - 0.5) / 1.2); bx = sx + (rp.x - sx) * k; by = sy + (rp.y - sy) * k - Math.sin(k * Math.PI) * H * 0.18; r = G.br + (rp.r - G.br) * k;
+  } else { bx = rp.x; by = rp.y + Math.sin(t / 700) * 3; r = rp.r; flip = clamp((e - 2.3) / 0.7, 0, 1); }
+  // 背后光
+  if (e > 1.2) { const a = ease((e - 1.2) / 0.8); const g = x.createRadialGradient(bx, by, r * 0.5, bx, by, r * 2.6); g.addColorStop(0, `rgba(255,236,200,${0.22 * a})`); g.addColorStop(1, 'rgba(255,236,200,0)'); x.fillStyle = g; x.fillRect(bx - r * 3, by - r * 3, r * 6, r * 6); }
+  // 翻转：号码球 → 头像
+  const sc = Math.abs(Math.cos(flip * Math.PI));
+  x.save(); x.translate(bx, by); x.scale(Math.max(0.02, sc), 1); x.translate(-bx, -by);
+  if (flip < 0.5) drawBall(bx, by, r, cur.ball.c, cur.person.no, e < 1.7 ? e * 9 : 0, 0);
+  else drawAvatarBall(bx, by, r, cur.ball.c, cur.person);
+  x.restore();
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  if (flip >= 1) { // 姓名
+    const a = ease((e - 3) / 0.4); x.globalAlpha = a;
+    x.fillStyle = '#fff'; x.font = `600 ${r * 0.34}px system-ui`; x.fillText(cur.person.name, bx, by + r * 1.5);
+    x.fillStyle = 'rgba(255,255,255,.5)'; x.font = `${r * 0.16}px system-ui`; x.fillText(`${cur.person.no} 号${cur.person.dept ? ' · ' + cur.person.dept : ''}`, bx, by + r * 1.78);
+    x.globalAlpha = 1;
+  }
+  if (e > 3.4) { // 奖项老虎机式揭晓
+    const k = clamp((e - 3.4) / 2.4, 0, 1), spinK = 1 - Math.pow(1 - k, 3);
+    const idx = k < 1 ? Math.floor(spinK * 22) : -1;
+    const label = idx < 0 ? cur.prize.name : prizes[(cur.pi + idx) % prizes.length].name;
+    const py = by - r * 1.55, done = k >= 1;
+    const w = r * 1.6, h = r * 0.42;
+    x.fillStyle = done ? 'rgba(255,214,120,.16)' : 'rgba(255,255,255,.07)'; x.strokeStyle = done ? 'rgba(255,214,120,.7)' : 'rgba(255,255,255,.22)'; x.lineWidth = 1.5;
+    x.beginPath(); x.roundRect(bx - w / 2, py - h / 2, w, h, h / 2); x.fill(); x.stroke();
+    x.fillStyle = done ? '#ffd98a' : 'rgba(255,255,255,.75)'; x.font = `700 ${h * 0.55}px system-ui`; x.textBaseline = 'middle';
+    x.fillText(label, bx, py + 1);
+    if (done && cur.prize.gift) { x.fillStyle = 'rgba(255,217,138,.7)'; x.font = `${h * 0.32}px system-ui`; x.fillText(cur.prize.gift, bx, py + h * 0.95); }
+    if (done && !cur.logged) { cur.logged = true; winners.push({ person: cur.person, prize: cur.prize.name, c: cur.ball.c }); phase = 'shown'; }
+  }
+}
+
+function drawTray() { // 已中奖：底部一排小头像球
+  if (!winners.length) return;
+  const r = Math.min(W, H) * 0.028, gap = r * 2.7, list = winners.slice(-14), x0 = W * 0.74 - (list.length - 1) * gap / 2, y0 = H * 0.86;
+  list.forEach((w, i) => {
+    drawAvatarBall(x0 + i * gap, y0, r, w.c, w.person);
+    x.fillStyle = 'rgba(255,255,255,.6)'; x.font = `${r * 0.42}px system-ui`; x.textAlign = 'center'; x.textBaseline = 'top';
+    x.fillText(w.person.name.slice(0, 4), x0 + i * gap, y0 + r * 1.2);
+    x.fillStyle = 'rgba(255,217,138,.6)'; x.fillText(w.prize, x0 + i * gap, y0 + r * 1.75);
+  });
+}
+
+// ---------- 流程 ----------
+function start() {
+  if (phase === 'mixing' || phase === 'out') return;
+  if (!balls.length) { makeBalls(); if (!balls.length) return; }
+  cur = null; phase = 'mixing'; t0 = performance.now();
+}
+function drawOut(now) {
+  // 选中奖人：剩余池里随机；奖项：按剩余名额加权随机
+  const pool = people.filter(p => !won.has(p.id));
+  const person = pool[Math.random() * pool.length | 0];
+  let ball = balls.find(b => b.p.id === person.id);
+  if (!ball) { ball = balls.reduce((a, b) => (b.y < a.y ? b : a)); ball.p = person; }
+  const tot = prizes.reduce((s, p) => s + p.left, 0);
+  let r = Math.random() * tot, pi = 0; for (; pi < prizes.length - 1; pi++) { r -= prizes[pi].left; if (r < 0) break; }
+  const prize = prizes[pi]; prize.left--; if (!prizes.some(p => p.left > 0)) prizes.forEach(p => p.left = 1);
+  won.add(person.id); balls = balls.filter(b => b !== ball);
+  cur = { ball, person, prize, pi, t: now, x0: ball.x, y0: ball.y };
+  // 补一颗新球进去，保持满
+  const rest = people.filter(p => !won.has(p.id) && !balls.some(b => b.p === p));
+  if (rest.length) { const p = rest[Math.random() * rest.length | 0]; balls.push({ p, x: G.cx, y: G.cy - G.R * 0.6, vx: 0, vy: 0, r: G.br, c: COLORS[(Math.random() * COLORS.length) | 0], phi: 0, spin: 0 }); }
+  phase = 'out';
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  if (phase === 'mixing') { const e = (now - t0) / 1000; mix = e < 0.6 ? e / 0.6 : 1; if (e > 3.6) drawOut(now); }
+  else mix = Math.max(0, mix - dt * 0.9);
+  if (phase === 'idle' || phase === 'shown') mix = Math.max(mix, 0.06 + 0.04 * Math.sin(now / 1600)); // 待机轻轻翻动
+  for (let i = 0; i < 3; i++) step(dt / 3);
+  drawStage(now);
+  drawGlobe(now);
+  drawReflection();
+  drawTray();
+  drawReveal(now);
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', layout);
+addEventListener('keydown', e => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); start(); } if (e.key === 'r' || e.key === 'R') { won.clear(); winners = []; cur = null; phase = 'idle'; load(); } });
+cv.addEventListener('click', start);
+load().then(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>
