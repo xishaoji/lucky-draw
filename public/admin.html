@@ -81,7 +81,7 @@ section.view.on{display:block}
 /* 遥控 */
 #v-prizes th,#v-prizes td:nth-child(2){white-space:nowrap}
 .pcard{margin-bottom:16px}.pcard h3 .hint{font-weight:400}.pcard .add{margin:6px 0 10px}.pcard table{margin-top:4px}
-.play{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.play{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .play button{height:46px;border-radius:11px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--text-3);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .play button small{font-size:10.5px;font-weight:400;opacity:.7}
 .play button.on{background:var(--panel-2);color:var(--text);border-color:var(--line-2);box-shadow:inset 0 0 0 1px var(--line-2)}
@@ -166,7 +166,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 @media (max-width:640px){.oneclick{grid-template-columns:1fr}}
 .setting .t{font-weight:500}
 .setting .s{color:var(--text-3);font-size:12px;margin-top:3px}
-.switch{position:relative;width:38px;height:22px;flex:none}
+.switch{position:relative;display:inline-block;vertical-align:middle;width:38px;height:22px;flex:none}
 .switch input{display:none}
 .switch span{position:absolute;inset:0;border-radius:99px;background:rgba(255,255,255,.12);transition:background .2s;cursor:pointer}
 .switch span::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.4)}
@@ -224,7 +224,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <div class="card stat"><div class="k">已签到</div><div class="v" id="sCount">0</div><div class="d" id="sCountD"></div><svg class="spark" id="spark" viewBox="0 0 110 38" preserveAspectRatio="none"></svg></div>
       <div class="card stat"><div class="k">奖项</div><div class="v" id="sPrizes">0</div><div class="d" id="sPrizesD"></div></div>
       <div class="card stat"><div class="k">已开奖</div><div class="v" id="sWon">0</div><div class="d" id="sWonD"></div></div>
-      <div class="card stat"><div class="k">可抽人数</div><div class="v" id="sPool">0</div><div class="d">未中奖的签到者</div></div>
+      <div class="card stat"><div class="k">可抽人数</div><div class="v" id="sPool">0</div><div class="d">未中奖、参与抽奖的签到者</div></div>
     </div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card">
@@ -241,7 +241,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         </div>
         <div id="drawBox">
           <div class="lbl">玩法</div>
-          <div class="play" id="dPlay"><button data-v="sphere" onclick="setPlay('sphere')">抽奖球<small>每轮最多 10 人</small></button><button data-v="race" onclick="setPlay('race')">冲刺赛<small>每轮最多 3 人</small></button><button data-v="match" onclick="setPlay('match')">消消乐<small>每局最多 20 人</small></button></div>
+          <div class="play" id="dPlay"><button data-v="sphere" onclick="setPlay('sphere')">抽奖球<small>每轮最多 10 人</small></button><button data-v="race" onclick="setPlay('race')">冲刺赛<small>每轮最多 3 人</small></button><button data-v="match" onclick="setPlay('match')">消消乐<small>每局最多 20 人</small></button><button data-v="award" onclick="setPlay('award')">特别奖<small>指定获奖人</small></button></div>
           <div class="lbl" id="dLbl">本轮抽奖</div>
           <div class="row"><select class="input" id="dPrize" style="flex:1" onchange="syncN()"></select><div class="input" id="dMatchInfo" style="flex:1;display:none;align-items:center;color:var(--text-2)"></div><input class="input" id="dN" type="number" min="1" value="1" style="width:84px" title="本轮人数" onchange="syncN();renderRemote()"></div>
         </div>
@@ -279,7 +279,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <select class="input" id="srcFilter" onchange="renderPeople()"><option value="">全部来源</option></select>
         <button class="btn danger" onclick="clearCheckins()">清空签到</button></div>
     </div>
-    <div class="card" style="margin-top:16px;padding:6px 8px"><div class="scroll"><table><thead><tr><th>姓名</th><th>部门</th><th>来源</th><th>签到时间</th><th>状态</th><th></th></tr></thead><tbody id="people"></tbody></table></div></div>
+    <div class="card" style="margin-top:16px;padding:6px 8px"><div class="scroll"><table><thead><tr><th>姓名</th><th>部门</th><th>来源</th><th>签到时间</th><th>状态</th><th>参与抽奖</th><th></th></tr></thead><tbody id="people"></tbody></table></div></div>
   </section>
 
   <!-- 中奖 -->
@@ -348,6 +348,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
         <h3>抽奖规则</h3>
         <div class="setting"><div><div class="t">开放签到</div><div class="s">关闭后扫码只显示“签到已结束”</div></div><label class="switch"><input type="checkbox" id="sOpen" onchange="setS()"><span></span></label></div>
         <div class="setting"><div><div class="t">允许重复中奖</div><div class="s">默认每人最多中一次</div></div><label class="switch"><input type="checkbox" id="sRepeat" onchange="setS()"><span></span></label></div>
+        <div class="setting"><div><div class="t">不参与抽奖</div><div class="s">照常签到上墙，但不会被抽中（如领导、主持、筹备组）。在「签到名单」里逐个设置</div></div><div class="row"><span class="muted" id="sNoDraw" style="font-size:13px">0 人</span><a class="btn sm" href="#people">去设置</a></div></div>
       </div>
       <div class="card">
         <h3>签到接口 <span class="hint">点一项即可填写，保存立即生效</span></h3>
@@ -402,14 +403,14 @@ addEventListener('hashchange', route);
 // 预览在隐藏的标签页里加载时，部分浏览器不会渲染；切到「大屏与 Logo」时没加载好就重载一次
 addEventListener('hashchange', () => { if (location.hash === '#stage') { const f = $('pv'); if (!f.dataset.ok) f.src = f.src; else try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} } });
 // 奖项页：抽奖球 / 冲刺赛 / 消消乐 三个模块上下排列，内容多了自然把下面的往下推
-const PMODES = [['sphere', '抽奖球奖项', '每次最多抽 10 人，可分多轮'], ['race', '冲刺赛奖项', '每次最多 3 人，8 条赛道冲线，适合压轴'], ['match', '消消乐奖项', '所有消消乐奖项一局一起抽（最多 20 个名额），揭晓时随机分给留下的人']];
+const PMODES = [['sphere', '抽奖球奖项', '每次最多抽 10 人，可分多轮'], ['race', '冲刺赛奖项', '每次最多 3 人，8 条赛道冲线，适合压轴'], ['match', '消消乐奖项', '所有消消乐奖项一局一起抽（最多 20 个名额），揭晓时随机分给留下的人'], ['award', '特别奖', '不抽奖，直接指定获奖人（如年度优秀员工），遥控选「特别奖」点颁奖，大屏公布']];
 $('pcards').innerHTML = PMODES.map(([m, t, h]) => `<div class="card pcard" data-m="${m}"><h3>${t} <span class="hint">${h}</span></h3>
   <div class="row add"><input class="input" id="pName-${m}" list="prizeNames" placeholder="奖项名：下拉选或直接输入" style="flex:1;min-width:140px" autocomplete="off">
   <input class="input" id="pGift-${m}" placeholder="奖品，如 MacBook Pro" style="flex:1.4;min-width:160px">
-  <input class="input" id="pCount-${m}" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额" oninput="capPer('${m}')" onchange="capPer('${m}')">
-  ${m === 'match' ? '' : `<input class="input" id="pPer-${m}" type="number" min="0" max="${m === 'race' ? 3 : 10}" placeholder="每次抽" style="width:90px" title="每次抽几人，不超过名额，留空则在抽奖时自己填" onchange="capPer('${m}')">`}
+  ${m === 'award' ? '' : `<input class="input" id="pCount-${m}" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额" oninput="capPer('${m}')" onchange="capPer('${m}')">`}
+  ${m === 'match' || m === 'award' ? '' : `<input class="input" id="pPer-${m}" type="number" min="0" max="${m === 'race' ? 3 : 10}" placeholder="每次抽" style="width:90px" title="每次抽几人，不超过名额，留空则在抽奖时自己填" onchange="capPer('${m}')">`}
   <button class="btn primary" onclick="addPrize('${m}')">添加</button></div>
-  <table><thead><tr><th style="width:36px"></th><th>奖项</th><th>奖品</th><th>名额</th>${m === 'match' ? '' : '<th>每次抽</th>'}<th>进度</th><th>中奖者</th><th>移到</th><th></th></tr></thead><tbody id="prizes-${m}"></tbody></table></div>`).join('');
+  <table><thead><tr>${m === 'award' ? '<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>获奖人</th><th>已颁发</th><th>移到</th><th></th>' : `<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>名额</th>${m === 'match' ? '' : '<th>每次抽</th>'}<th>进度</th><th>中奖者</th><th>移到</th><th></th>`}</tr></thead><tbody id="prizes-${m}"></tbody></table></div>`).join('');
 
 async function load() {
   S = await (await fetch('/api/state')).json();
@@ -424,7 +425,7 @@ async function load() {
   $('sCountD').innerHTML = recent ? `近 10 分钟 <b>+${recent}</b>` : '暂无新签到';
   $('sPrizes').textContent = S.prizes.length; $('sPrizesD').textContent = `共 ${totalSlots} 个名额`;
   $('sWon').textContent = S.winners.length; $('sWonD').textContent = totalSlots ? `剩 ${Math.max(0, totalSlots - S.winners.length)} 个名额` : '—';
-  $('sPool').textContent = S.settings.allowRepeatWin ? S.participants.length : S.participants.filter(p => !wonSet.has(p.id)).length;
+  $('sPool').textContent = S.participants.filter(p => !p.noDraw && (S.settings.allowRepeatWin || !wonSet.has(p.id))).length; $('sNoDraw').textContent = S.participants.filter(p => p.noDraw).length + ' 人';
   spark();
   // 实时签到
   const latest = S.participants.slice().sort((a, b) => b.at - a.at).slice(0, 7);
@@ -445,16 +446,23 @@ async function load() {
   renderPhase(S.round); ROUND = S.round || { phase: 'idle' }; if (S.screen) SCR = S.screen; renderRemote(); renderMusic();
   // 奖项进度
   $('progress').innerHTML = S.prizes.length ? `<table><thead><tr><th>奖项</th><th>奖品</th><th>玩法</th><th style="width:30%">进度</th><th>中奖者</th></tr></thead><tbody>` + S.prizes.map(p => { const ws = S.winners.filter(w => w.prizeId === p.id).map(w => pm[w.participantId]).filter(Boolean);
-    return `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.gift)}</td><td><span class="tag">${modeName(p.mode)}</span></td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="flex:1"><i style="width:${ws.length / p.count * 100}%"></i></div><span class="muted" style="font-size:12px">${ws.length}/${p.count}</span></div></td><td><div class="stack">${ws.slice(0, 8).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div></td></tr>`; }).join('') + '</tbody></table>' : '<div class="empty">还没有奖项，<a href="#prizes" style="text-decoration:underline">去添加</a></div>';
+    return `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.gift)}</td><td><span class="tag">${modeName(p.mode)}</span></td><td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="flex:1"><i style="width:${ws.length / Math.max(p.count, 1) * 100}%"></i></div><span class="muted" style="font-size:12px">${ws.length}/${p.count}</span></div></td><td><div class="stack">${ws.slice(0, 8).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div></td></tr>`; }).join('') + '</tbody></table>' : '<div class="empty">还没有奖项，<a href="#prizes" style="text-decoration:underline">去添加</a></div>';
   // 奖项管理
   for (const [m] of PMODES) {
     const list = S.prizes.filter(p => (p.mode || 'sphere') === m);
     $('prizes-' + m).innerHTML = list.map((p, k) => { const ws = S.winners.filter(w => w.prizeId === p.id).map(w => pm[w.participantId]).filter(Boolean);
+      if (m === 'award') { const aw = (p.awardees || []).map(x => pm[x]).filter(Boolean);
+        return `<tr><td>${k ? `<button class="btn sm icon" title="上移" onclick="up('${p.id}')">↑</button>` : ''}</td>
+      <td><b style="font-weight:500">${esc(p.name)}</b></td><td class="muted">${esc(p.gift)}</td>
+      <td><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="stack">${aw.slice(0, 6).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div><span class="muted" style="font-size:12px;white-space:nowrap">${aw.length ? esc(aw.slice(0, 3).map(w => w.name).join('、')) + (aw.length > 3 ? ` 等 ${aw.length} 人` : '') : '未选择'}</span><button class="btn sm" onclick="pickAwardees('${p.id}')">选择</button></div></td>
+      <td><span class="muted" style="font-size:12px">${ws.length}/${aw.length}</span></td>
+      <td><select class="input" style="height:28px;width:auto" onchange="setMode('${p.id}',this.value)">${PMODES.map(([mm]) => `<option value="${mm}"${mm === m ? ' selected' : ''}>${modeName(mm)}</option>`).join('')}</select></td>
+      <td style="text-align:right"><button class="btn sm danger" onclick="delPrize('${p.id}')">删除</button></td></tr>`; }
       return `<tr><td>${k ? `<button class="btn sm icon" title="上移" onclick="up('${p.id}')">↑</button>` : ''}</td>
       <td><b style="font-weight:500">${esc(p.name)}</b></td><td class="muted">${esc(p.gift)}</td>
       <td><input class="input" type="number" min="1" value="${p.count}" style="width:72px;height:28px" onchange="api('/api/prizes/${p.id}','PUT',{count:+this.value}).then(load)"></td>
       ${m === 'match' ? '' : `<td><input class="input" type="number" min="0" max="${Math.min(modeCap(m), p.count)}" value="${p.perDraw || ''}" placeholder="—" style="width:64px;height:28px" title="每次抽几人，不超过名额" onchange="if(+this.value>+this.max)this.value=this.max;api('/api/prizes/${p.id}','PUT',{perDraw:+this.value}).then(load)"></td>`}
-      <td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px"><i style="width:${ws.length / p.count * 100}%"></i></div><span class="muted" style="font-size:12px">${ws.length}/${p.count}</span></div></td>
+      <td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px"><i style="width:${ws.length / Math.max(p.count, 1) * 100}%"></i></div><span class="muted" style="font-size:12px">${ws.length}/${p.count}</span></div></td>
       <td><div class="stack">${ws.slice(0, 6).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div></td>
       <td><select class="input" style="height:28px;width:auto" onchange="setMode('${p.id}',this.value)">${PMODES.map(([mm]) => `<option value="${mm}"${mm === m ? ' selected' : ''}>${modeName(mm)}</option>`).join('')}</select></td>
       <td style="text-align:right"><button class="btn sm danger" onclick="delPrize('${p.id}')">删除</button></td></tr>`; }).join('') || `<tr><td colspan="9" class="empty">还没有${modeName(m)}奖项</td></tr>`;
@@ -501,12 +509,26 @@ function renderPeople() {
   const q = $('search').value.trim(), src = $('srcFilter').value, wonSet = new Set(S.winners.map(w => w.participantId));
   const list = S.participants.filter(p => (!q || p.name.includes(q) || (p.dept || '').includes(q)) && (!src || (src === '__out' ? !p.inRoster : p.source === src))).sort((a, b) => b.at - a.at);
   $('people').innerHTML = list.slice(0, 600).map(p => `<tr><td><div class="person"><img class="av" src="${p.avatar}">${esc(p.name)}</div></td><td class="muted">${esc(p.dept || '—')}</td><td><span class="tag">${SRC[p.source] || p.source}</span>${ROSTER.roster.length && !p.inRoster ? ' <span class="tag" style="color:#f87171;border-color:rgba(248,113,113,.35)">不在名单</span>' : ''}</td><td class="muted">${fmt(p.at)}</td>
-    <td>${wonSet.has(p.id) ? '<span class="tag" style="color:#fbbf24;border-color:rgba(251,191,36,.3)">已中奖</span>' : '<span class="muted">—</span>'}</td>
-    <td style="text-align:right"><button class="btn sm danger" onclick="delPerson('${p.id}','${esc(p.name)}')">移除</button></td></tr>`).join('') || '<tr><td colspan="6" class="empty">没有匹配的人</td></tr>';
+    <td>${wonSet.has(p.id) ? '<span class="tag" style="color:#fbbf24;border-color:rgba(251,191,36,.3)">已中奖</span>' : p.noDraw ? '<span class="tag">不参与抽奖</span>' : '<span class="muted">—</span>'}</td>
+    <td><label class="switch" title="关掉后不会被抽中"><input type="checkbox"${p.noDraw ? '' : ' checked'} onchange="setNoDraw('${p.id}', !this.checked)"><span></span></label></td>
+    <td style="text-align:right"><button class="btn sm danger" onclick="delPerson('${p.id}','${esc(p.name)}')">移除</button></td></tr>`).join('') || '<tr><td colspan="7" class="empty">没有匹配的人</td></tr>';
   if ((location.hash || '').slice(1) === 'people') $('viewSub').textContent = `共 ${S.participants.length} 人${q || src ? ` · 筛选出 ${list.length} 人` : ''}`;
 }
 const addPrize = m => { const v = k => $(`${k}-${m}`); if (!v('pName').value.trim()) return toast('请填奖项名');
-  api('/api/prizes', 'POST', { name: v('pName').value.trim(), gift: v('pGift').value.trim(), count: +v('pCount').value, perDraw: v('pPer') ? (+v('pPer').value || 0) : 0, mode: m }).then(() => { v('pName').value = v('pGift').value = ''; if (v('pPer')) v('pPer').value = ''; toast('已添加'); load(); }); };
+  api('/api/prizes', 'POST', { name: v('pName').value.trim(), gift: v('pGift').value.trim(), count: v('pCount') ? +v('pCount').value : 0, perDraw: v('pPer') ? (+v('pPer').value || 0) : 0, mode: m }).then(() => { v('pName').value = v('pGift').value = ''; if (v('pPer')) v('pPer').value = ''; toast('已添加'); load(); }); };
+// 特别奖：从已签到的人里勾选获奖人
+async function pickAwardees(id) {
+  const z = S.prizes.find(p => p.id === id); if (!z) return;
+  if (!S.participants.length) return toast('还没有人签到，签到后才能选获奖人');
+  const sel = new Set(z.awardees || []), got = new Set(S.winners.filter(w => w.prizeId === id).map(w => w.participantId));
+  const list = S.participants.slice().sort((a, b) => (sel.has(b.id) - sel.has(a.id)) || a.name.localeCompare(b.name, 'zh'));
+  const body = `<input class="input" id="awQ" placeholder="搜索姓名或部门" style="width:100%;margin-bottom:10px" oninput="[...document.querySelectorAll('#awList label')].forEach(l=>l.style.display=l.dataset.k.includes(this.value.trim())?'':'none')">
+    <div id="awList" style="max-height:340px;overflow:auto;display:grid;gap:4px">${list.map(p => `<label class="chk" data-k="${esc(p.name + ' ' + (p.dept || ''))}" style="display:flex;align-items:center;gap:8px"><input type="checkbox" value="${p.id}"${sel.has(p.id) || got.has(p.id) ? ' checked' : ''}${got.has(p.id) ? ' disabled title="已颁发，要取消请到「中奖记录」撤销"' : ''}><img class="av" src="${p.avatar}" style="width:24px;height:24px">${esc(p.name)}<span class="muted" style="font-size:12px">${esc(p.dept || '')}${got.has(p.id) ? ' · 已颁发' : ''}</span></label>`).join('')}</div>`;
+  if (!await ask({ title: `选择「${esc(z.name)}」获奖人`, desc: '只能从已签到的人里选，获奖人照样参加其他抽奖。已颁发的要取消，请到「中奖记录」撤销。', body, ok: '保存' })) return;
+  const ids = [...document.querySelectorAll('#awList input:checked:not(:disabled)')].map(x => x.value);
+  await api('/api/prizes/' + id, 'PUT', { awardees: ids }); toast(`已选 ${ids.length} 人`); load();
+}
+const setNoDraw = (id, v) => api('/api/participants/' + id, 'PUT', { noDraw: v }).then(() => { toast(v ? '已设为不参与抽奖' : '已恢复参与抽奖'); load(); });
 const setMode = (id, m) => api('/api/prizes/' + id, 'PUT', { mode: m }).then(load);
 const delPrize = id => confirm('删除这个奖项及其中奖记录？') && api('/api/prizes/' + id, 'DELETE').then(() => { toast('已删除'); load(); });
 const up = id => { const ids = S.prizes.map(p => p.id), i = ids.indexOf(id), m = S.prizes[i].mode || 'sphere'; let j = i - 1; while (j >= 0 && (S.prizes[j].mode || 'sphere') !== m) j--; if (j < 0) return; [ids[j], ids[i]] = [ids[i], ids[j]]; api('/api/prizes/reorder', 'POST', { ids }).then(load); };
@@ -538,12 +560,14 @@ function renderRemote() {
   if (ROUND.phase === 'running' && ROUND.mode === 'race') { t = '冲刺中…'; sub = '跑完自动揭晓'; dis = true; }
   else if (ROUND.phase === 'running' && ROUND.mode === 'match') { t = '消消乐进行中…'; sub = '淘汰完自动揭晓'; dis = true; }
   else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && S.prizes.length && S.prizes.every(z => playLeft(z) <= 0)) { t = '抽奖完毕'; sub = '全部奖项已抽完，添加新奖项后可继续'; dis = true; }
-  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY)) { t = `请先设置${modeName(PLAY)}奖项`; sub = '去「奖项」页添加'; dis = true; }
-  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY && playLeft(z) > 0)) { t = '此玩法已抽完'; sub = '可切换其他玩法'; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY)) { t = PLAY === 'award' ? '请先设置特别奖' : `请先设置${modeName(PLAY)}奖项`; sub = '去「奖项」页添加'; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && PLAY === 'award' && S.prizes.filter(z => z.mode === 'award').every(z => !(z.awardees || []).length)) { t = '请先选择获奖人'; sub = '去「奖项」页的特别奖里选择'; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY && playLeft(z) > 0)) { t = PLAY === 'award' ? '特别奖已全部颁发' : '此玩法已抽完'; sub = '可切换其他玩法'; dis = true; }
   else if (ROUND.phase === 'running') { t = '停'; sub = '慢慢停下并揭晓中奖者'; cls = 'stop'; }
   else if (ROUND.phase === 'revealed') { t = '收起结果'; sub = '回到待机，准备下一轮'; }
   else if (sc === 'mosaic' && !SCR.revealed) { t = '揭幕'; sub = '头像铺满 Logo 并出现标语'; }
   else if (sc === 'mosaic') { t = '进入抽奖'; sub = '切到抽奖页'; }
+  else if (PLAY === 'award') { const z = S.prizes.find(q => q.id === $('dPrize').value); t = '颁奖'; sub = z ? `大屏直接公布「${z.name}」获奖人` : '大屏直接公布获奖人'; }
   else if (PLAY === 'match') { t = '开始消消乐'; sub = `淘汰到剩 ${$('dN').value} 人，随机分配奖项`; }
   else { t = `开始${modeName(PLAY)}`; sub = '所选奖项与人数'; }
   b.innerHTML = `${t}<small>${sub}</small>`; b.className = 'btn primary main-btn ' + cls; b.disabled = dis;
@@ -669,9 +693,9 @@ async function clearCheckins() {
 }
 // 遥控：选了奖项就把本轮人数填成它的“每次抽”，不超过剩余名额
 let nSig = '';
-const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐' }, modeName = m => MODE_NAME[m] || '抽奖球';
+const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐', award: '特别奖' }, modeName = m => MODE_NAME[m] || '抽奖球';
 const capPer = m => { const c = document.getElementById('pCount-' + m), e = document.getElementById('pPer-' + m); if (!c || !e) return; const mx = Math.max(1, Math.min(modeCap(m), +c.value || 1)); e.max = mx; if (+e.value > mx) e.value = mx; };
-const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : 10;
+const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : m === 'award' ? 100 : 10;
 let PLAY = localStorage.ld_play || 'sphere';
 const setPlay = m => { if (ROUND.phase !== 'idle') return toast('本轮结束后再切换玩法'); PLAY = m; localStorage.ld_play = m; nSig = ''; fillPrizes(true); syncN(); renderRemote(); };
 const saveFill = () => api('/api/settings', 'PUT', { wallFill: $('dFill').checked, wallFillN: Math.max(0, Math.min(400, +$('dFillN').value || 0)) }).then(() => toast($('dFill').checked ? '已填充签到墙' : '已关闭填充')).catch(() => {});
@@ -685,10 +709,12 @@ function fillPrizes(reset) {
 function syncN() {
   [...$('dPlay').children].forEach(b => b.classList.toggle('on', b.dataset.v === PLAY));
   const mt = PLAY === 'match', mine = S.prizes.filter(z => (z.mode || 'sphere') === PLAY), none = !mine.length, done = !none && mine.every(z => playLeft(z) <= 0), empty = none || done;
-  $('dLbl').textContent = empty ? '本轮抽奖' : mt ? '本局留下人数（最多 20）' : '本轮抽奖';
+  const aw = PLAY === 'award', noPick = aw && done && mine.every(z => !(z.awardees || []).length);
+  $('dLbl').textContent = aw ? '颁发特别奖' : empty ? '本轮抽奖' : mt ? '本局留下人数（最多 20）' : '本轮抽奖';
   $('dPrize').style.display = mt || empty ? 'none' : ''; $('dMatchInfo').style.display = mt || empty ? 'flex' : 'none';
-  const nb = $('dN').closest('.stepper') || $('dN'); nb.style.display = empty ? 'none' : '';
-  if (empty) { $('dMatchInfo').innerHTML = none ? `<span>还没有${modeName(PLAY)}奖项，<a href="#prizes" style="text-decoration:underline">去「奖项」页添加</a></span>` : `${modeName(PLAY)}奖项已全部抽完`; return; }
+  const nb = $('dN').closest('.stepper') || $('dN'); nb.style.display = empty || aw ? 'none' : '';
+  if (empty) { $('dMatchInfo').innerHTML = none ? `<span>还没有${modeName(PLAY)}${aw ? '' : '奖项'}，<a href="#prizes" style="text-decoration:underline">去「奖项」页添加</a></span>` : noPick ? `<span>特别奖还没选获奖人，<a href="#prizes" style="text-decoration:underline">去「奖项」页选择</a></span>` : aw ? '特别奖已全部颁发' : `${modeName(PLAY)}奖项已全部抽完`; return; }
+  if (aw) return;
   if (mt) {
     const rem = S.prizes.filter(z => z.mode === 'match').map(z => [z.name, Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length)]).filter(q => q[1]);
     const total = rem.reduce((a, q) => a + q[1], 0), cap = Math.max(1, Math.min(20, total));

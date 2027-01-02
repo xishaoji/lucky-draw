@@ -999,8 +999,8 @@ function nextOpenPrize(S, curId) {
   return null;
 }
 function curPrize() { return S.prizes.find(p => p.id === $('prize').value); }
-const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐' }, modeName = m => MODE_NAME[m] || '抽奖球';
-const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : 10;
+const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐', award: '特别奖' }, modeName = m => MODE_NAME[m] || '抽奖球';
+const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : m === 'award' ? 100 : 10;
 const matchLeft = () => S.prizes.filter(z => z.mode === 'match').reduce((a, z) => a + Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length), 0);
 function renderDock() {
   const sel = $('prize'), cur = sel.value;
@@ -1074,6 +1074,8 @@ async function start() {
   if (p.mode === 'match') return startMatch(p);
   let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy');
+  // 特别奖：不抽，直接公布指定的获奖人
+  if (roundData.mode === 'award') { if (scene !== 'sphere') { if (!B.tiles.length) buildSphere(); show('sphere'); } $('btn').disabled = true; return revealRound(); }
   if (roundData.mode === 'race') {
     $('dock').classList.add('dim'); buildRace(roundData.finalists, roundData.winners); show('race'); R.phase = 'ready';
     $('cheer').classList.remove('hidden'); renderCheer(); Music.play('draw');

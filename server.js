@@ -59,6 +59,8 @@ function baseUrl(req) {
 }
 let saveTimer = null;
 function save() {
+  // 签到被删/清空后，特别奖获奖人跟着去掉
+  if (db.prizes) { const ids = new Set(db.participants.map(p => p.id)); for (const z of db.prizes) if (z.mode === 'award') { z.awardees = (z.awardees || []).filter(x => ids.has(x)); z.count = z.awardees.length; } }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     const tmp = DB_FILE + '.tmp';
@@ -76,7 +78,7 @@ function broadcast(type, payload, only) {
   for (const c of clients) if (!only || c.role === only) c.res.write(msg);
 }
 const toScreens = (t, p) => broadcast(t, p, 'screen');
-const publicP = p => ({ id: p.id, name: p.name, avatar: p.avatar, pic: p.pic || '', source: p.source, dept: p.dept || '', at: p.checkedInAt || 0, inRoster: !!p.rosterKey });
+const publicP = p => ({ id: p.id, name: p.name, avatar: p.avatar, pic: p.pic || '', source: p.source, dept: p.dept || '', at: p.checkedInAt || 0, inRoster: !!p.rosterKey, noDraw: !!p.noDraw });
 
 // ---------- 签到入库 ----------
 async function saveAvatarFromUrl(url) {
@@ -252,7 +254,7 @@ function admin(req, res, next) {
 }
 function eligible() {
   const won = new Set(db.winners.map(w => w.participantId));
-  return db.participants.filter(p => db.settings.allowRepeatWin || !won.has(p.id));
+  return db.participants.filter(p => !p.noDraw && (db.settings.allowRepeatWin || !won.has(p.id)));
 }
 
 // ---------- 抽奖轮次 ----------
@@ -269,8 +271,10 @@ function roundPublic() {
 const MATCH_MAX = 20;
 const prizeBrief = pid => { const z = db.prizes.find(x => x.id === pid) || {}; return { id: z.id, name: z.name || '', gift: z.gift || '' }; };
 // 消消乐：所有消消乐奖项的剩余名额一起抽（按奖项顺序取，一局最多 20 个），留下的人揭晓时随机分到这些名额
-const MODE_CAP = m => m === 'race' ? 3 : m === 'match' ? MATCH_MAX : 10;
-const modeOf = m => ['race', 'match'].includes(m) ? m : 'sphere';
+const MODE_CAP = m => m === 'race' ? 3 : m === 'match' ? MATCH_MAX : m === 'award' ? 100 : 10;
+const modeOf = m => ['race', 'match', 'award'].includes(m) ? m : 'sphere';
+// 特别奖：不抽，后台指定获奖人，名额 = 获奖人数
+const cleanAwardees = a => [...new Set((Array.isArray(a) ? a : []).filter(x => db.participants.some(p => p.id === x)))];
 function matchSlots() { const out = []; for (const z of db.prizes) { if (modeOf(z.mode) !== 'match') continue; const left = z.count - db.winners.filter(w => w.prizeId === z.id).length; for (let i = 0; i < left; i++) out.push(z.id); } return out; }
 function startMatch(req, res) {
   const all = matchSlots(); if (!all.length) return res.status(400).json({ error: '消消乐奖项已全部抽完' });
@@ -296,6 +300,14 @@ app.post('/api/round/start', admin, (req, res) => {
   const mode = modeOf(prize.mode);
   if (left <= 0) return res.status(400).json({ error: '该奖项已抽完' });
   if (mode === 'match') return startMatch(req, res);
+  if (mode === 'award') {
+    const got = new Set(db.winners.filter(w => w.prizeId === prize.id).map(w => w.participantId));
+    const picked = (prize.awardees || []).filter(x => !got.has(x)).map(x => db.participants.find(p => p.id === x)).filter(Boolean);
+    if (!picked.length) return res.status(400).json({ error: '该特别奖还没有待颁发的获奖人' });
+    round = { id: id(), prizeId: prize.id, mode, phase: 'running', winners: picked.map(p => p.id), finalists: picked.map(p => p.id) };
+    broadcast('round', roundPublic());
+    return res.json({ round: { ...roundPublic(), winners: picked.map(publicP), finalists: picked.map(publicP) } });
+  }
   const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, MODE_CAP(mode));
   const pool = eligible();
   if (pool.length < n) return res.status(400).json({ error: `可抽人数不足（剩 ${pool.length} 人）` });
@@ -386,6 +398,12 @@ app.delete('/api/winners/:id', admin, (req, res) => {
 });
 app.post('/api/prizes', admin, (req, res) => {
   const { name, count, gift, mode, perDraw } = req.body;
+  if (modeOf(mode) === 'award') {
+    if (!name) return res.status(400).json({ error: '奖项名必填' });
+    const aw = cleanAwardees(req.body.awardees);
+    db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: aw.length, perDraw: 0, mode: 'award', awardees: aw });
+    save(); toScreens('refresh', {}); return res.json({ ok: true });
+  }
   if (!name || !(count > 0)) return res.status(400).json({ error: '奖项名和名额必填' });
   db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.min(MODE_CAP(modeOf(mode)), Number(count), Math.max(0, Number(perDraw) || 0)), mode: modeOf(mode) });
   save(); toScreens('refresh', {}); res.json({ ok: true });
@@ -394,6 +412,12 @@ app.put('/api/prizes/:id', admin, (req, res) => {
   const p = db.prizes.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
   delete p.rehearsal;
   ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : k === 'mode' ? modeOf(req.body[k]) : req.body[k]));
+  if (p.mode === 'award') {
+    // 已颁发的人不能取消（要撤销请到中奖记录），保证 名额 = 获奖人数
+    const given = db.winners.filter(w => w.prizeId === p.id).map(w => w.participantId);
+    if (req.body.awardees !== undefined || !Array.isArray(p.awardees)) p.awardees = cleanAwardees([...given, ...(req.body.awardees !== undefined ? req.body.awardees : [])]);
+    p.count = p.awardees.length; p.perDraw = 0;
+  } else { delete p.awardees; if (!(p.count > 0)) p.count = 1; }
   p.perDraw = Math.min(p.perDraw || 0, MODE_CAP(p.mode), p.count || 0);
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
@@ -406,8 +430,14 @@ app.post('/api/prizes/reorder', admin, (req, res) => {
   const order = req.body.ids || [];
   db.prizes.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); save(); toScreens('refresh', {}); res.json({ ok: true });
 });
+app.put('/api/participants/:id', admin, (req, res) => {
+  const p = db.participants.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
+  if (req.body.noDraw !== undefined) p.noDraw = !!req.body.noDraw;
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
 app.delete('/api/participants/:id', admin, (req, res) => {
   db.participants = db.participants.filter(x => x.id !== req.params.id);
+  for (const z of db.prizes) if (z.mode === 'award' && z.awardees) { z.awardees = z.awardees.filter(x => x !== req.params.id); z.count = z.awardees.length; }
   db.winners = db.winners.filter(w => w.participantId !== req.params.id);
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
