@@ -5,12 +5,19 @@
 | 签到墙：头像拼出 Logo | 3D 头像抽奖球 |
 |---|---|
 | ![签到墙](docs/screenshots/wall.jpg) | ![抽奖球](docs/screenshots/sphere.jpg) |
-| **揭晓中奖名单** | **冲刺赛（压轴大奖）** |
+
+<details>
+<summary><b>更多截图</b>（揭晓、冲刺赛、消消乐、特别奖、后台、手机签到）</summary>
+
+| 揭晓中奖名单 | 冲刺赛（压轴大奖） |
+|---|---|
 | ![揭晓](docs/screenshots/sphere-win.jpg) | ![冲刺赛](docs/screenshots/race.jpg) |
 | **头像消消乐** | **特别奖颁奖** |
 | ![消消乐](docs/screenshots/match.jpg) | ![特别奖](docs/screenshots/award.jpg) |
 | **后台 / 手机遥控** | **手机扫码签到** |
 | ![后台](docs/screenshots/admin.jpg) | <img src="docs/screenshots/checkin.jpg" width="220" alt="手机签到"> |
+
+</details>
 
 > 截图里的头像和名字都是测试数据。
 
