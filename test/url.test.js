@@ -28,3 +28,16 @@ test('自动地址', async () => {
   s = await st({ 'x-forwarded-host': '10.1.1.1:3000' });
   assert.strictEqual(s.checkinUrl, 'https://a.b.com/checkin');
 });
+test('db.json 损坏时改用 db.json.bak 启动', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'ldb-')), port = 4600 + Math.floor(Math.random() * 300);
+  fs.writeFileSync(path.join(d, 'db.json.bak'), JSON.stringify({ participants: [{ id: 'p1', name: '备份君' }], prizes: [], winners: [] }));
+  fs.writeFileSync(path.join(d, 'db.json'), '{"participants": [');
+  const s = spawn(process.execPath, ['server.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: String(port), DATA_DIR: d, CONFIG: path.join(d, 'none.json'), ADMIN_PASSWORD: KEY }, stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = ''; s.stderr.on('data', b => { err += b; });
+  try {
+    let st; for (let i = 0; i < 50 && !st; i++) { try { st = await fetch(`http://127.0.0.1:${port}/api/state`).then(r => r.json()); } catch { await new Promise(r => setTimeout(r, 200)); } }
+    assert.ok(st, '服务应能启动：' + err);
+    assert.strictEqual(st.participants[0].name, '备份君');
+    assert.ok(fs.readdirSync(d).some(f => f.startsWith('db.json.broken-')), '坏文件应改名留底');
+  } finally { const ex = new Promise(r => s.once('exit', r)); s.kill(); await ex; fs.rmSync(d, { recursive: true, force: true }); }
+});

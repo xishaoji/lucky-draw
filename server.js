@@ -41,7 +41,18 @@ fs.mkdirSync(AWARD_DIR, { recursive: true });
 
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
 let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', matchFx: 'mix', wallFill: false, wallFillN: 60, bgTheme: 'graphite', bgImage: '', awardBg: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
-if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
+// 读 db.json；坏了（比如掉电）就改名留底，改用上一版 db.json.bak，保证服务能起来
+function loadDb() {
+  for (const f of [DB_FILE, DB_FILE + '.bak']) {
+    if (!fs.existsSync(f)) continue;
+    try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) {
+      const broken = `${f}.broken-${Date.now()}`; fs.renameSync(f, broken);
+      console.error(`⚠ ${path.basename(f)} 读不出来，已改名为 ${path.basename(broken)}${f === DB_FILE ? '，改用上一版备份 db.json.bak' : ''}`);
+    }
+  }
+  return null;
+}
+{ const d = loadDb(); if (d) { db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; } }
 // 没填地址时：后台「手机访问地址」> 这次请求用的地址（不是 localhost）> 本机局域网 IP（Docker 里拿不到）> 之前见过的局域网/域名地址
 const isLoop = h => /^(localhost|127\.|\[?::1\]?|0\.0\.0\.0)/i.test(h || '');
 function reqOrigin(req) {
@@ -68,8 +79,10 @@ function save() {
 }
 function writeDb() {
   saveTimer = null;
-  const tmp = DB_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+  // 先写临时文件并 fsync 落到磁盘，再留一份上一版 .bak，最后原子替换
+  const tmp = DB_FILE + '.tmp', fd = fs.openSync(tmp, 'w');
+  try { fs.writeSync(fd, JSON.stringify(db, null, 1)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  if (fs.existsSync(DB_FILE)) fs.copyFileSync(DB_FILE, DB_FILE + '.bak');
   fs.renameSync(tmp, DB_FILE);
 }
 // 停止服务（Ctrl+C / docker stop / systemctl stop）时，把还没落盘的改动立刻写进去

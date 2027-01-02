@@ -168,7 +168,7 @@ curl -fsSL https://raw.githubusercontent.com/xishaoji/lucky-draw/main/deploy/set
 
 | 内容 | 位置 |
 |---|---|
-| 签到、中奖、奖项、员工名单、所有设置 | `data/db.json` |
+| 签到、中奖、奖项、员工名单、所有设置 | `data/db.json`（上一版自动留在 `db.json.bak`，掉电导致 db.json 损坏时启动会自动改用它） |
 | 头像、Logo 图 | `data/avatars/` |
 | 自定义音乐 / 背景图 | `data/music/`、`data/bg/` |
 | 活动归档（签到、中奖、头像的压缩包） | `data/archives/` |
