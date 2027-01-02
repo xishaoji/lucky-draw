@@ -1,6 +1,18 @@
 # 年会签到抽奖 · Lucky Draw
 
-扫码签到 → 头像拼出 Logo 墙 → 3D 头像抽奖球 / 冲刺赛 / 头像消消乐，一套给年会用的签到抽奖程序。一台电脑就能跑，手机扫码签到，手机当遥控器。
+扫码签到 → 头像拼出 Logo 墙 → 3D 头像抽奖球 / 冲刺赛 / 头像消消乐 / 特别奖颁奖，一套给年会用的签到抽奖程序。一台电脑就能跑，手机扫码签到，手机当遥控器。
+
+| 签到墙：头像拼出 Logo | 3D 头像抽奖球 |
+|---|---|
+| ![签到墙](docs/screenshots/wall.jpg) | ![抽奖球](docs/screenshots/sphere.jpg) |
+| **揭晓中奖名单** | **冲刺赛（压轴大奖）** |
+| ![揭晓](docs/screenshots/sphere-win.jpg) | ![冲刺赛](docs/screenshots/race.jpg) |
+| **头像消消乐** | **特别奖颁奖** |
+| ![消消乐](docs/screenshots/match.jpg) | ![特别奖](docs/screenshots/award.jpg) |
+| **后台 / 手机遥控** | **手机扫码签到** |
+| ![后台](docs/screenshots/admin.jpg) | <img src="docs/screenshots/checkin.jpg" width="220" alt="手机签到"> |
+
+> 截图里的头像和名字都是测试数据。
 
 - **开场签到墙**：来宾扫大屏二维码签到，头像飞进来拼出「2027」或公司 Logo，一键揭幕铺满
 - **3D 抽奖球**：头像铺满旋转球面，开始后高速旋转、头像逐个浮起，停下后中奖者转到正中放大
