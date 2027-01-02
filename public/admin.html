@@ -190,6 +190,10 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:var(--text-3)}
 .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .empty{padding:40px 0;text-align:center;color:var(--text-3)}
+#login{position:fixed;inset:0;z-index:999;display:grid;place-items:center;padding:20px;background:rgba(9,9,11,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.lg-box{width:min(380px,100%);display:grid;gap:12px;padding:26px 22px;border-radius:18px;background:#141417;border:1px solid var(--line-2);box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.lg-box form{display:grid;gap:10px}.lg-t{font-size:20px;font-weight:600}.lg-d{font-size:13px;color:var(--text-2,#a1a1aa);line-height:1.6}.lg-err{min-height:18px;font-size:13px;color:#f87171}
+.lg-leave{background:none;border:0;color:var(--text-3,#71717a);font-size:13px;padding:6px;cursor:pointer;text-decoration:underline}
 .scroll{max-height:560px;overflow:auto}
 .pscroll{max-height:440px;overflow:auto}.pscroll thead th{position:sticky;top:0;z-index:2;background:#121214}
 .feed .it{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
@@ -392,7 +396,7 @@ function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('sh
 async function api(path, method = 'GET', body) {
   const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'x-admin': K }, body: body && JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401) { K = prompt('请输入后台口令') || ''; localStorage.ld_admin = K; return api(path, method, body); }
+  if (r.status === 401) { K = ''; localStorage.removeItem('ld_admin'); await needLogin('口令已失效，请重新输入'); return api(path, method, body); }
   if (!r.ok) { toast(d.error || '操作失败'); throw new Error(d.error); }
   return d;
 }
@@ -833,8 +837,34 @@ function showMissing() {
 }
 const reset = what => confirm({ mock: '清除测试数据？', winners: '清空所有中奖记录？', all: '清空所有签到和中奖？此操作不可恢复' }[what]) && api('/api/reset', 'POST', { what }).then(() => { toast('已清除'); load(); });
 const imp = () => api('/api/import', 'POST', { csv: $('csv').value }).then(d => { toast('已导入 ' + d.imported + ' 人'); $('csv').value = ''; load(); });
-if (!K) { K = prompt('请输入后台口令') || ''; localStorage.ld_admin = K; }
-route(); load();
+// 后台口令：页面内输入框，不用浏览器 prompt（手机上取消后会反复弹、关不掉）
+let loginP = null;
+function needLogin(msg) {
+  if (loginP) return loginP;
+  loginP = new Promise(done => {
+    const el = document.createElement('div'); el.id = 'login';
+    el.innerHTML = `<div class="lg-box"><div class="lg-t">后台口令</div><div class="lg-d">${esc(msg || '这里是年会抽奖的控制台，需要口令才能进入')}</div>
+      <form id="lgForm"><input class="input" id="lgPw" type="password" autocomplete="current-password" placeholder="输入口令" style="width:100%;height:42px"><div class="lg-err" id="lgErr"></div>
+      <button class="btn primary" style="width:100%;height:42px;justify-content:center">进入</button></form>
+      <button class="lg-leave" id="lgLeave" type="button">我不是管理员</button></div>`;
+    document.body.appendChild(el); setTimeout(() => $('lgPw').focus(), 50);
+    $('lgForm').onsubmit = async e => {
+      e.preventDefault(); const k = $('lgPw').value.trim(); if (!k) { $('lgErr').textContent = '请输入口令'; return; }
+      $('lgErr').textContent = '';
+      const r = await fetch('/api/roster', { headers: { 'x-admin': k } }).catch(() => null);
+      if (!r) { $('lgErr').textContent = '连不上服务器，请检查网络后重试'; return; }
+      if (r.status === 401) { $('lgErr').textContent = '口令不对，请重新输入'; $('lgPw').select(); return; }
+      K = k; localStorage.ld_admin = k; el.remove(); loginP = null; done();
+    };
+    $('lgLeave').onclick = () => { el.querySelector('.lg-box').innerHTML = `<div class="lg-t">祝年会顺利，好运连连！</div><div class="lg-d">这是管理员控制台。来参加年会的话，扫大屏上的二维码签到就好。现在可以直接关掉这个页面。</div><a class="btn primary" href="/checkin" style="width:100%;height:42px;justify-content:center;margin-top:8px">去签到</a><button class="lg-leave" type="button" onclick="location.reload()">我是管理员，输入口令</button>`; };
+  });
+  return loginP;
+}
+(async () => {
+  if (K) { const r = await fetch('/api/roster', { headers: { 'x-admin': K } }).catch(() => null); if (r && r.status === 401) { K = ''; localStorage.removeItem('ld_admin'); } }
+  if (!K) await needLogin();
+  route(); load();
+})();
 const es = new EventSource('/api/events?role=screen');
 let esOpened = false; es.addEventListener('open', () => { if (esOpened) load(); esOpened = true; }); // 断线重连后补拉状态
 es.addEventListener('screen', e => { SCR = JSON.parse(e.data); syncPlayToScreen(); renderRemote(); });
