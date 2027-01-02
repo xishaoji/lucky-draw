@@ -835,7 +835,13 @@ const imp = () => api('/api/import', 'POST', { csv: $('csv').value }).then(d => 
 if (!K) { K = prompt('请输入后台口令') || ''; localStorage.ld_admin = K; }
 route(); load();
 const es = new EventSource('/api/events?role=screen');
-es.addEventListener('screen', e => { SCR = JSON.parse(e.data); renderRemote(); });
+es.addEventListener('screen', e => { SCR = JSON.parse(e.data); syncPlayToScreen(); renderRemote(); });
+// 玩法跟着大屏走：大屏在抽奖球就不停在特别奖，大屏在颁奖画面就选中特别奖
+function syncPlayToScreen() {
+  if (ROUND.phase !== 'idle') return;
+  const want = SCR.scene === 'award' ? 'award' : SCR.scene === 'sphere' && PLAY === 'award' ? 'sphere' : '';
+  if (want && want !== PLAY) { PLAY = want; localStorage.ld_play = want; nSig = ''; if (S) { fillPrizes(true); syncN(); } }
+}
 let lt; ['checkin', 'refresh', 'round'].forEach(n => es.addEventListener(n, e => { if (n === 'round') { ROUND = JSON.parse(e.data); renderPhase(ROUND); renderRemote(); } clearTimeout(lt); lt = setTimeout(load, 300); }));
 setInterval(spark, 60000);
 </script>
