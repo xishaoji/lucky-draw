@@ -137,7 +137,7 @@ docker run -d --name lucky-draw --restart unless-stopped -p 3000:3000 \
   -v "$PWD/data:/data" ghcr.io/xishaoji/lucky-draw:latest
 ```
 
-- 镜像标签：`latest` 是 main 分支最新版；每次提交还有短提交号标签（如 `sha-772e284`）；打 `v1.2.0` tag 时发布 `1.2.0` 和 `1.2`。正式场合建议固定版本号（如把 `latest` 换成 `1.0.0`），彩排通过后就别再升级
+- 镜像标签：`latest` 是 main 分支最新版；每次提交还有短提交号标签（如 `sha-772e284`）；打 `v1.2.0` tag 时发布 `1.2.0` 和 `1.2`。正式场合建议固定版本号（如把 `latest` 换成 `1.0.1`），彩排通过后就别再升级。版本号由 release-please 按提交前缀自动生成，更新内容见 [Releases](https://github.com/xishaoji/lucky-draw/releases)
 - 所有数据（签到、中奖、头像、音乐、背景、归档）在挂载的 `./data` 目录里，删容器、升级镜像都不会丢
 - 签到二维码自动用**打开大屏的地址**：用局域网 IP 或域名打开就行；用 localhost 打开时手机扫不了，大屏和后台会提示。有域名或自动地址不对时，在后台「设置与接口 → 手机访问地址」填，或设环境变量 `PUBLIC_URL`
 - 要接企业微信、飞书等签到接口：在后台「设置与接口 → 签到接口」直接填写，会保存到 `./data/config.json`

@@ -1,0 +1,38 @@
+# 自动发版：推到 main 后，release-please 按提交前缀整理出「发版 PR」（版本号 + 更新日志）
+# 合并这个 PR 就会打 tag、生成 GitHub Release，并发布对应版本号的 Docker 镜像
+# 提交前缀：fix: 升小版本号（1.0.1 → 1.0.2），feat: 升中间号（1.0 → 1.1），带 ! 或 BREAKING CHANGE 升大版本号
+name: 自动发版
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # 用 GITHUB_TOKEN 打的 tag 不会触发别的工作流，所以在这里直接调用镜像发布
+  image:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: read
+      packages: write

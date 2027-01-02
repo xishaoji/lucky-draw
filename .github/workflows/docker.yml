@@ -1,5 +1,6 @@
 # 推到 main：先跑测试，通过后构建 Docker 镜像（amd64 + arm64）并发布到 GHCR
 # 打 v1.0.0 这类 tag 时额外发布版本号标签；PR 只跑测试不发布
+# 自动发版（release.yml）创建版本后会调用这里，并传入版本 tag
 name: 测试并发布镜像
 
 on:
@@ -8,6 +9,12 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: 版本 tag，如 v1.2.0
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -68,6 +75,8 @@ jobs:
             type=sha,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ inputs.tag }},enable=${{ inputs.tag && 'true' || 'false' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.tag }},enable=${{ inputs.tag && 'true' || 'false' }}
       - name: 发布多架构镜像
         uses: docker/build-push-action@v6
         with:

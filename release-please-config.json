@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "b3e8ae355fa542d1a4b5cb380a51885a65edd106",
+  "packages": {
+    ".": {
+      "release-type": "node",
+      "package-name": "lucky-draw",
+      "include-component-in-tag": false,
+      "changelog-sections": [
+        {
+          "type": "feat",
+          "section": "新功能"
+        },
+        {
+          "type": "fix",
+          "section": "修复"
+        },
+        {
+          "type": "perf",
+          "section": "优化"
+        },
+        {
+          "type": "docs",
+          "section": "文档"
+        },
+        {
+          "type": "refactor",
+          "section": "重构",
+          "hidden": true
+        },
+        {
+          "type": "ci",
+          "section": "构建",
+          "hidden": true
+        },
+        {
+          "type": "chore",
+          "section": "其他",
+          "hidden": true
+        },
+        {
+          "type": "test",
+          "section": "测试",
+          "hidden": true
+        }
+      ]
+    }
+  }
+}
