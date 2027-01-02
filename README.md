@@ -202,3 +202,9 @@ Node.js + Express，前端原生 HTML / Canvas，无构建步骤。实时同步�
 
 
 [MIT](LICENSE)
+
+## 联系
+
+需要代部署、按公司定制 Logo 和主题、对接企业微信 / 钉钉 / 飞书，或者年会当天远程值守，可以发邮件：xishaojiethon@outlook.com
+
+问题和建议也欢迎直接提 [Issue](https://github.com/xishaoji/lucky-draw/issues)。
