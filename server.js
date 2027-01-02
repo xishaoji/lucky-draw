@@ -36,9 +36,11 @@ const ARCH_DIR = path.join(DATA_DIR, 'archives');
 fs.mkdirSync(ARCH_DIR, { recursive: true });
 const BG_DIR = path.join(DATA_DIR, 'bg');
 fs.mkdirSync(BG_DIR, { recursive: true });
+const AWARD_DIR = path.join(DATA_DIR, 'award'); // 特别奖获奖人照片
+fs.mkdirSync(AWARD_DIR, { recursive: true });
 
 // ---------- 存储（JSON 文件，原子写入；年会规模足够） ----------
-let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', matchFx: 'mix', wallFill: false, wallFillN: 60, bgTheme: 'graphite', bgImage: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
+let db = { participants: [], prizes: [], winners: [], roster: [], savedPrizes: [], settings: { allowRepeatWin: false, checkinOpen: true, stage: 'mosaic', logoText: '2027', slogan: '同心 · 共赴新程', logoImage: '', rosterOnly: false, sphereStyle: 'tiles', matchFx: 'mix', wallFill: false, wallFillN: 60, bgTheme: 'graphite', bgImage: '', awardBg: '', music: { on: true, idle: false, volume: 0.8, files: {} } } };
 if (fs.existsSync(DB_FILE)) { const d = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); db.settings = Object.assign(db.settings, d.settings); db.participants = d.participants || []; db.prizes = d.prizes || []; db.winners = d.winners || []; db.roster = d.roster || []; db.savedPrizes = d.savedPrizes || []; }
 // 没填地址时：后台「手机访问地址」> 这次请求用的地址（不是 localhost）> 本机局域网 IP（Docker 里拿不到）> 之前见过的局域网/域名地址
 const isLoop = h => /^(localhost|127\.|\[?::1\]?|0\.0\.0\.0)/i.test(h || '');
@@ -125,6 +127,7 @@ app.use(express.json({ limit: '1mb' }));
 app.use('/avatars', express.static(AVATAR_DIR, { maxAge: '7d' }));
 app.use('/music', express.static(MUSIC_DIR, { maxAge: '1h' }));
 app.use('/bg', express.static(BG_DIR, { maxAge: '7d' }));
+app.use('/award', express.static(AWARD_DIR, { maxAge: '7d' }));
 // 内置风景照（真实摄影，Unsplash License）：抽奖球人数不够时用来铺满
 const SCENERY_DIR = path.join(__dirname, 'seed', 'scenery');
 const SCENERY = fs.existsSync(SCENERY_DIR) ? fs.readdirSync(SCENERY_DIR).filter(f => /\.jpe?g$/i.test(f)).map(f => '/scenery/' + f) : [];
@@ -306,7 +309,8 @@ app.post('/api/round/start', admin, (req, res) => {
     if (!picked.length) return res.status(400).json({ error: '该特别奖还没有待颁发的获奖人' });
     round = { id: id(), prizeId: prize.id, mode, phase: 'running', winners: picked.map(p => p.id), finalists: picked.map(p => p.id) };
     broadcast('round', roundPublic());
-    return res.json({ round: { ...roundPublic(), winners: picked.map(publicP), finalists: picked.map(publicP) } });
+    const info = p => { const e = (prize.awardInfo || {})[p.id] || {}; return { ...publicP(p), photo: e.photo || '', text: e.text || '' }; };
+    return res.json({ round: { ...roundPublic(), winners: picked.map(info), finalists: picked.map(publicP) } });
   }
   const n = Math.min(Number(req.body.n) || prize.perDraw || 1, left, MODE_CAP(mode));
   const pool = eligible();
@@ -357,7 +361,7 @@ setInterval(() => {
 }, 250);
 
 // 背景音乐：上传自定义 MP3（idle 签到墙待机 / stage 抽奖页待机 / draw 抽奖中 / win 揭晓），空 body 表示恢复内置
-const MUSIC_SLOTS = ['idle', 'stage', 'draw', 'win'];
+const MUSIC_SLOTS = ['idle', 'stage', 'draw', 'win', 'award'];
 app.post('/api/music/:slot', admin, express.raw({ type: () => true, limit: '15mb' }), (req, res) => {
   const slot = req.params.slot; if (!MUSIC_SLOTS.includes(slot)) return res.status(400).json({ error: '未知类型' });
   const m = db.settings.music; m.files = m.files || {};
@@ -370,12 +374,40 @@ app.post('/api/music/:slot', admin, express.raw({ type: () => true, limit: '15mb
 
 // 大屏自定义背景图：空 body 表示恢复内置背景
 app.post('/api/bg', admin, express.raw({ type: () => true, limit: '12mb' }), (req, res) => {
-  for (const f of fs.readdirSync(BG_DIR)) fs.rmSync(path.join(BG_DIR, f), { force: true });
+  for (const f of fs.readdirSync(BG_DIR)) if (f.startsWith('bg-')) fs.rmSync(path.join(BG_DIR, f), { force: true });
   if (!req.body || !req.body.length) { db.settings.bgImage = ''; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
   const ct = req.headers['content-type'] || '';
   if (!/image\/(jpe?g|png|webp)/.test(ct)) return res.status(400).json({ error: '只支持 JPG / PNG / WebP' });
   const f = `bg-${id()}.${/png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg'}`; fs.writeFileSync(path.join(BG_DIR, f), req.body);
   db.settings.bgImage = `/bg/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: db.settings.bgImage });
+});
+// 颁奖画面背景图：空 body 表示恢复内置（public/award-bg.webp）
+app.post('/api/award-bg', admin, express.raw({ type: () => true, limit: '12mb' }), (req, res) => {
+  for (const f of fs.readdirSync(BG_DIR)) if (f.startsWith('award-')) fs.rmSync(path.join(BG_DIR, f), { force: true });
+  if (!req.body || !req.body.length) { db.settings.awardBg = ''; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
+  const ct = req.headers['content-type'] || '';
+  if (!/image\/(jpe?g|png|webp)/.test(ct)) return res.status(400).json({ error: '只支持 JPG / PNG / WebP' });
+  const f = `award-${id()}.${/png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg'}`; fs.writeFileSync(path.join(BG_DIR, f), req.body);
+  db.settings.awardBg = `/bg/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: db.settings.awardBg });
+});
+// 特别奖：每位获奖人的照片和颁奖词
+function awardEntry(req, res) {
+  const z = db.prizes.find(x => x.id === req.params.id && x.mode === 'award');
+  if (!z || !(z.awardees || []).includes(req.params.pid)) { res.status(404).json({ error: '找不到这位获奖人' }); return null; }
+  z.awardInfo = z.awardInfo || {}; return (z.awardInfo[req.params.pid] = z.awardInfo[req.params.pid] || {});
+}
+app.put('/api/prizes/:id/award/:pid', admin, (req, res) => {
+  const e = awardEntry(req, res); if (!e) return;
+  if (req.body.text !== undefined) e.text = String(req.body.text || '').slice(0, 300);
+  save(); toScreens('refresh', {}); res.json({ ok: true });
+});
+app.post('/api/prizes/:id/award/:pid/photo', admin, express.raw({ type: () => true, limit: '10mb' }), (req, res) => {
+  const e = awardEntry(req, res); if (!e) return;
+  if (e.photo) fs.rmSync(path.join(AWARD_DIR, path.basename(e.photo)), { force: true });
+  if (!req.body || !req.body.length) { delete e.photo; save(); toScreens('refresh', {}); return res.json({ ok: true }); }
+  if (!/image\/(jpe?g|png|webp)/.test(req.headers['content-type'] || '')) return res.status(400).json({ error: '只支持 JPG / PNG / WebP' });
+  const f = `${id()}.jpg`; fs.writeFileSync(path.join(AWARD_DIR, f), req.body);
+  e.photo = `/award/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: e.photo });
 });
 // 大屏当前画面（大屏上报，后台遥控据此高亮）
 let screenState = { scene: 'mosaic', revealed: false };

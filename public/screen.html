@@ -107,6 +107,31 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 .win .n{margin-top:2vh;font-weight:700;letter-spacing:.08em}
 .win .dp{margin-top:.6vh;color:var(--text-2);font-size:1.7vh;letter-spacing:.15em}
 #modal .tip{position:absolute;bottom:4vh;color:var(--text-3);font-size:1.5vh;letter-spacing:.2em}
+/* 特别奖颁奖画面 */
+#awardStage{position:fixed;inset:0;z-index:2;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .8s;background:#1a0303}
+#awardStage.show{opacity:1}
+#awardStage .bg{position:absolute;inset:-3%;background:center/cover no-repeat;animation:awZoom 30s ease-in-out infinite alternate;transition:filter .8s,transform .8s}
+#awardStage.dim .bg{filter:blur(18px) brightness(.45) saturate(1.1)}
+#awardStage::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
+@keyframes awZoom{to{transform:scale(1.06)}}
+body.award #qr,body.award #count{opacity:0;pointer-events:none}
+#awardCard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;gap:6vh;padding:0 8vw;opacity:0;pointer-events:none;transition:opacity .6s}
+#awardCard.show{opacity:1;pointer-events:auto}
+#awardCard .ph{flex:none;height:64vh;aspect-ratio:3/4;border-radius:2vh;padding:.6vh;background:linear-gradient(135deg,#fff3cf,#d8a845 45%,#fff3cf 55%,#b98a2e);box-shadow:0 3vh 8vh rgba(0,0,0,.55),0 0 10vh rgba(255,200,120,.25);opacity:0;transform:translateX(-5vh) scale(.96);transition:all .9s cubic-bezier(.2,1,.3,1)}
+#awardCard .ph img{width:100%;height:100%;object-fit:cover;border-radius:1.5vh;display:block;background:#2a0a0a}
+#awardCard .tx{max-width:46vw;opacity:0;transform:translateX(5vh);transition:all .9s .15s cubic-bezier(.2,1,.3,1)}
+#awardCard.in .ph,#awardCard.in .tx{opacity:1;transform:none}
+#awardCard .lb{font-size:2vh;letter-spacing:.6em;color:#ffe3a8;opacity:.85}
+#awardCard .pz{font-size:5.2vh;font-weight:800;letter-spacing:.15em;margin:1.2vh 0 .4vh;background:linear-gradient(180deg,#fff7de,#f1c66a 60%,#c8902f);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 .4vh 1.2vh rgba(0,0,0,.4))}
+#awardCard .gf{font-size:2vh;color:#ffe9c4;opacity:.8;letter-spacing:.1em}
+#awardCard .nm{font-size:8vh;font-weight:800;letter-spacing:.12em;margin-top:4vh;color:#fff;text-shadow:0 .6vh 2vh rgba(0,0,0,.5)}
+#awardCard .dp{font-size:2.2vh;color:#ffe9c4;letter-spacing:.3em;margin-top:.6vh}
+#awardCard .say{margin-top:3.6vh;padding:2.4vh 3vh;border-left:.4vh solid #f1c66a;background:rgba(0,0,0,.28);border-radius:0 1.4vh 1.4vh 0;font-size:2.5vh;line-height:1.75;color:#fff5e6;letter-spacing:.06em;white-space:pre-wrap}
+#awardCard .say:empty{display:none}
+#awardCard .say span{opacity:0;transition:opacity .4s}
+#awardCard .say span.on{opacity:1}
+#awardCard .tip{position:absolute;bottom:4vh;left:0;right:0;text-align:center;color:rgba(255,240,220,.6);font-size:1.5vh;letter-spacing:.2em}
+#awardCard.nophoto{gap:0}#awardCard.nophoto .ph{display:none}#awardCard.nophoto .tx{text-align:center;max-width:70vw}#awardCard.nophoto .say{border-left:0;border-radius:1.4vh}
 #fx{position:fixed;inset:0;z-index:21;pointer-events:none}
 /* 名单抽屉 */
 #list{position:fixed;right:3vh;top:11vh;bottom:16vh;width:24vw;z-index:7;padding:2vh;overflow:auto;transform:translateX(120%);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -128,6 +153,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <canvas id="cvMosaic" class="scene"></canvas>
 <canvas id="cvSphere" class="scene hidden"></canvas>
 <canvas id="cvRace" class="scene hidden"></canvas>
+<div id="awardStage"><div class="bg" id="awardBg"></div></div>
 
 <div id="top" class="glass pill"><span class="dot"></span><h1 id="title">年会抽奖</h1><span class="mode" id="modeName">签到墙</span></div>
 <div id="qr" class="glass"><div class="code"><img src="/api/qr.svg" alt=""></div><div class="t">扫码签到</div></div>
@@ -150,6 +176,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <div id="sound" class="glass pill hidden">点一下屏幕开启音乐</div>
 <iframe id="matchFrame" title="头像消消乐"></iframe>
 <div id="modal"><div class="label" id="mLabel">恭喜</div><div class="prize gold-text" id="mPrize"></div><div class="grid" id="mGrid"></div><div class="tip">按空格继续</div></div>
+<div id="awardCard"><div class="ph"><img id="awImg" alt=""></div><div class="tx"><div class="lb">特 别 奖</div><div class="pz" id="awPrize"></div><div class="gf" id="awGift"></div><div class="nm" id="awName"></div><div class="dp" id="awDept"></div><div class="say" id="awSay"></div></div><div class="tip" id="awTip"></div></div>
 <canvas id="fx"></canvas>
 
 <script src="/music.js"></script>
@@ -970,12 +997,13 @@ function drawFX() {
 
 // =============== 主循环 & 场景切换 ===============
 function show(name) {
-  scene = name; if (!PREVIEW) Music.setIdle(name === 'mosaic' ? 'idle' : 'stage');
+  scene = name; if (!PREVIEW) Music.setIdle(name === 'mosaic' ? 'idle' : name === 'award' ? 'award' : 'stage');
+  $('awardStage').classList.toggle('show', name === 'award'); document.body.classList.toggle('award', name === 'award');
   $('cvMosaic').classList.toggle('hidden', name !== 'mosaic');
   $('cvSphere').classList.toggle('hidden', name !== 'sphere');
   $('cvRace').classList.toggle('hidden', name !== 'race');
   $('slogan').classList.toggle('show', name === 'mosaic' && M.revealed && !!S.settings.slogan);
-  $('modeName').textContent = { mosaic: M.revealed ? '揭幕' : '签到墙', sphere: '抽奖球', race: '冲刺赛' }[name];
+  $('modeName').textContent = { mosaic: M.revealed ? '揭幕' : '签到墙', sphere: '抽奖球', race: '冲刺赛', award: '特别奖' }[name];
   report();
 }
 function report() { if (!PREVIEW && localStorage.ld_admin) api('/api/screen-state', { scene, revealed: M.revealed }).catch(() => {}); }
@@ -1032,14 +1060,16 @@ $('nMinus').onclick = () => stepN(-1); $('nPlus').onclick = () => stepN(1); $('n
 function updateLeft() {
   const p = curPrize(); if (!p) { $('left').textContent = ''; return ddRender(); }
   const left = p.mode === 'match' ? matchLeft() : p.count - S.winners.filter(w => w.prizeId === p.id).length;
-  $('left').textContent = left > 0 ? `剩 ${left} 名` : '已抽完';
+  $('left').textContent = p.mode === 'award' ? (left > 0 ? `待颁 ${left} 人` : '已颁完') : left > 0 ? `剩 ${left} 名` : '已抽完';
+  document.querySelector('#dock .step').style.display = p.mode === 'award' ? 'none' : '';
   const cap = Math.min(modeCap(p.mode), left);
   // 换奖项（或改了每次人数）时，本轮人数自动填成奖项设置的“每次抽”
   const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('n').value = p.mode === 'match' ? Math.min(20, left) : (p.perDraw || 1); }
   $('n').max = Math.max(cap, 1); if (+$('n').value > cap) $('n').value = Math.max(cap, 1);
   stepUi(); ddRender();
+  if (!busy) $('btn').textContent = p.mode === 'award' ? '颁奖' : '开始';
 }
-$('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic' && p.mode === 'sphere') show('sphere'); };
+$('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic') { if (p.mode === 'sphere') { if (!B.tiles.length) buildSphere(); show('sphere'); } else if (p.mode === 'award') show('award'); } };
 async function api(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin': key() }, body: JSON.stringify(body || {}) });
   const d = await r.json().catch(() => ({})); if (r.status === 401) localStorage.removeItem('ld_admin');
@@ -1051,6 +1081,7 @@ function matchPost(m) { $('matchFrame').contentWindow.postMessage(m, location.or
 async function startMatch(p) {
   let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy'); MF.on = true; MF.done = false;
+  if (scene === 'award') { if (!B.tiles.length) buildSphere(); show('sphere'); }
   $('dock').classList.add('dim'); $('matchFrame').classList.add('show'); Music.play('draw');
   const msg = { type: 'match', finalists: roundData.finalists, winners: roundData.winners, fx: S.settings.matchFx || 'mix' };
   if (MF.loaded) matchPost(msg); else { MF.pending = msg; if (!$('matchFrame').src) $('matchFrame').src = '/match.html?live=1'; }
@@ -1075,7 +1106,7 @@ async function start() {
   let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return alert(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy');
   // 特别奖：不抽，直接公布指定的获奖人
-  if (roundData.mode === 'award') { if (scene !== 'sphere') { if (!B.tiles.length) buildSphere(); show('sphere'); } $('btn').disabled = true; return revealRound(); }
+  if (roundData.mode === 'award') { show('award'); $('btn').disabled = true; return startAward(); }
   if (roundData.mode === 'race') {
     $('dock').classList.add('dim'); buildRace(roundData.finalists, roundData.winners); show('race'); R.phase = 'ready';
     $('cheer').classList.remove('hidden'); renderCheer(); Music.play('draw');
@@ -1087,7 +1118,36 @@ async function start() {
     $('btn').textContent = '停'; $('btn').classList.add('rose');
   }
 }
+// =============== 特别奖：逐个公布获奖人（照片 + 颁奖词），空格下一位 ===============
+const AW = { on: false, i: 0, list: [] };
+async function startAward() {
+  AW.list = roundData.winners; AW.i = 0; AW.on = true;
+  $('dock').classList.add('dim'); $('awardStage').classList.add('dim');
+  try { await api('/api/round/reveal'); } catch (e) { console.warn(e); }
+  awardShow(); load();
+}
+function awardShow() {
+  const w = AW.list[AW.i], c = $('awardCard'), n = AW.list.length; c.classList.remove('in', 'show');
+  c.classList.toggle('nophoto', !w.photo && !w.avatar);
+  $('awImg').src = w.photo || w.avatar || ''; $('awPrize').textContent = roundData.prize.name || ''; $('awGift').textContent = roundData.prize.gift || '';
+  $('awName').textContent = w.name; $('awDept').textContent = w.dept || '';
+  $('awSay').innerHTML = [...(w.text || '')].map(ch => `<span>${esc(ch)}</span>`).join('');
+  $('awTip').textContent = n > 1 ? `${AW.i + 1} / ${n} · 按空格${AW.i < n - 1 ? '下一位' : '结束'}` : '按空格继续';
+  requestAnimationFrame(() => { c.classList.add('show'); setTimeout(() => c.classList.add('in'), 60); });
+  Music.play('win'); setTimeout(() => { burst(W / 2, H * .3, 200); setTimeout(() => burst(W * .2, H * .45, 90), 350); setTimeout(() => burst(W * .8, H * .45, 90), 650); }, 500);
+  const sp = [...$('awSay').children]; sp.forEach((e, k) => setTimeout(() => AW.on && e.classList.add('on'), 1100 + k * 55));
+}
+function awardNext() {
+  if (!AW.on) return;
+  if (AW.i < AW.list.length - 1) { AW.i++; return awardShow(); }
+  AW.on = false; $('awardCard').classList.remove('show', 'in'); $('awardStage').classList.remove('dim');
+  api('/api/round/idle').catch(() => {}); Music.play('idle');
+  busy = false; roundData = null; document.body.classList.remove('busy'); $('dock').classList.remove('dim'); $('btn').disabled = false;
+  renderDock();
+}
+$('awardCard').onclick = awardNext;
 function stop() {
+  if (AW.on) return awardNext();
   if (MF.on) { if (MF.done) closeMatch(); return; }
   if (!busy || !roundData || roundData.mode === 'race' || B.phase !== 'spinning') return;
   $('btn').disabled = true; $('hintKoi').classList.add('hidden');
@@ -1106,6 +1166,7 @@ async function revealRound() {
   load();
 }
 function closeModal() {
+  if (AW.on) return awardNext();
   if (MF.on) { if (MF.done) closeMatch(); return; }
   if (!$('modal').classList.contains('show')) return;
   $('modal').classList.remove('show'); api('/api/round/idle').catch(() => {}); Music.play('idle');
@@ -1121,7 +1182,7 @@ $('modal').onclick = closeModal;
 document.addEventListener('keydown', e => {
   if (PREVIEW) return;
   if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
-  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if ($('modal').classList.contains('show')) closeModal(); else busy ? stop() : start(); }
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (AW.on) awardNext(); else if ($('modal').classList.contains('show')) closeModal(); else busy ? stop() : start(); }
   const k = e.key.toLowerCase();
   if (k === 'r') { if (e.shiftKey) { if (!busy) unrevealLogo(); } else { show('mosaic'); revealLogo(); } }
   if (k === 'm' && !busy) { if (scene === 'mosaic') { if (!B.tiles.length) buildSphere(); show('sphere'); } else show('mosaic'); }
@@ -1146,7 +1207,7 @@ async function load(newId) {
   $('urlWarn').classList.toggle('hidden', !!S.urlOk || PREVIEW);
   { const q = document.querySelector('#qr img'), u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if (q.getAttribute('src') !== u) q.setAttribute('src', u); }
   S.participants.forEach(img);
-  { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; }
+  { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; $('awardBg').style.backgroundImage = `url("${st.awardBg || '/award-bg.webp'}")`; }
   const lk = (S.settings.logoText || '') + '|' + (S.settings.logoImage || '');
   if (firstLoad || lk !== lastLogoKey) { lastLogoKey = lk; buildMask(); } else assignMosaic(false, newId);
   { const byId = new Map(S.participants.map(p => [p.id, p])); B.tiles.forEach(t => { const np = t.p && !t.p.scenery && byId.get(t.p.id); if (np) t.p = np; }); }  // 重新签到换了头像：球上同步更新
@@ -1192,7 +1253,8 @@ es.addEventListener('control', e => {
   if (c.action === 'mosaic' && !busy) show('mosaic');
   if ((c.action === 'sphere' || c.action === 'pond') && !busy) { if (!B.tiles.length) buildSphere(); show('sphere'); }
   if (c.action === 'logo' && !busy) { if (scene !== 'mosaic') show('mosaic'); else revealLogo(); }
-  if (c.action === 'primary') { if ($('modal').classList.contains('show')) closeModal(); else if (busy) stop(); else { if (c.prizeId) { $('prize').value = c.prizeId; updateLeft(); } if (c.n) { $('n').value = c.n; stepUi(); } start(); } }
+  if (c.action === 'award' && !busy) show('award');
+  if (c.action === 'primary') { if (AW.on) awardNext(); else if ($('modal').classList.contains('show')) closeModal(); else if (busy) stop(); else { if (c.prizeId) { $('prize').value = c.prizeId; updateLeft(); } if (c.n) { $('n').value = c.n; stepUi(); } start(); } }
 });
 </script>
 </body></html>

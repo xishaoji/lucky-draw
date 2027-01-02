@@ -80,7 +80,9 @@ section.view.on{display:block}
 .btn.danger-fill{background:#e5484d;border-color:#e5484d;color:#fff}
 /* 遥控 */
 #v-prizes th,#v-prizes td:nth-child(2){white-space:nowrap}
-.pcard{margin-bottom:16px}.pcard h3 .hint{font-weight:400}.pcard .add{margin:6px 0 10px}.pcard table{margin-top:4px}
+.pcard{margin-bottom:16px}
+.awl{display:flex;flex-wrap:wrap;gap:8px}.awi{display:flex;align-items:center;gap:8px;padding:5px 10px 5px 5px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:inherit;font:inherit;cursor:pointer;text-align:left}.awi:hover{border-color:var(--line-2)}
+.awi img{width:30px;height:40px;object-fit:cover;border-radius:6px}.awi b{display:block;font-size:12.5px;font-weight:500}.awi i{display:block;font-style:normal;font-size:11px;color:var(--text-3)}.pcard h3 .hint{font-weight:400}.pcard .add{margin:6px 0 10px}.pcard table{margin-top:4px}
 .play{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 .play button{height:46px;border-radius:11px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--text-3);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all .2s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .play button small{font-size:10.5px;font-weight:400;opacity:.7}
@@ -318,6 +320,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <div class="setting"><div><div class="t">消消乐特效</div><div class="s">淘汰时用的特效；混合会轮流出现激光、刀光、彩带、陨石</div></div><div class="seg" id="sFx"><button data-v="mix" onclick="setTheme({matchFx:'mix'})">混合</button><button data-v="laser" onclick="setTheme({matchFx:'laser'})">激光</button><button data-v="blade" onclick="setTheme({matchFx:'blade'})">刀光</button><button data-v="ribbon" onclick="setTheme({matchFx:'ribbon'})">彩带</button><button data-v="meteor" onclick="setTheme({matchFx:'meteor'})">陨石</button></div></div>
       <div class="setting"><div><div class="t">背景</div><div class="s" id="bgState">石墨：深灰带冷暖微光；午夜：深蓝；暖夜：暖棕</div></div><div class="row"><div class="seg" id="sBg"><button data-v="graphite" onclick="setTheme({bgTheme:'graphite'})">石墨</button><button data-v="midnight" onclick="setTheme({bgTheme:'midnight'})">午夜</button><button data-v="ember" onclick="setTheme({bgTheme:'ember'})">暖夜</button></div><button class="btn sm" onclick="$('bgFile').click()">上传图片</button><button class="btn sm" id="bgClear" onclick="upBg(null)" style="display:none">用内置</button></div>
         <input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
+      <div class="setting"><div><div class="t">颁奖背景</div><div class="s" id="awBgState">特别奖颁奖画面的背景，默认红色「年度颁奖典礼」</div></div><div class="row"><button class="btn sm" onclick="$('awBgFile').click()">上传图片</button><button class="btn sm" id="awBgClear" onclick="upAwardBg(null)" style="display:none">用内置</button></div>
+        <input type="file" id="awBgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
       <div class="setting"><div><div class="t">彩纸屑</div><div class="s">揭幕、公布中奖、冲刺赛冲线时喷出</div></div><div class="seg" id="sConf"><button data-v="champagne" onclick="setTheme({confetti:'champagne'})">香槟</button><button data-v="gold" onclick="setTheme({confetti:'gold'})">金箔</button><button data-v="color" onclick="setTheme({confetti:'color'})">彩色</button><button data-v="off" onclick="setTheme({confetti:'off'})">关闭</button></div></div>
       </div>
       <div class="theme-pv"><div class="pv-frame"><iframe id="pv" src="/screen.html?preview=1&scene=sphere" title="预览" onload="this.dataset.ok=1"></iframe></div>
@@ -442,6 +446,7 @@ async function load() {
   [...$('sBg').children].forEach(b => b.classList.toggle('on', !bgCustom && b.dataset.v === (S.settings.bgTheme || 'graphite')));
   [...$('sConf').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.confetti || 'champagne')));
   $('bgClear').style.display = bgCustom ? '' : 'none';
+  $('awBgClear').style.display = S.settings.awardBg ? '' : 'none'; $('awBgState').textContent = S.settings.awardBg ? '正在用上传的图片 · 特别奖颁奖画面的背景' : '特别奖颁奖画面的背景，默认红色「年度颁奖典礼」';
   $('bgState').textContent = bgCustom ? '正在用上传的图片（会自动压暗一层，保证头像清楚）' : '石墨：深灰带冷暖微光；午夜：深蓝；暖夜：暖棕';
   renderPhase(S.round); ROUND = S.round || { phase: 'idle' }; if (S.screen) SCR = S.screen; renderRemote(); renderMusic();
   // 奖项进度
@@ -457,7 +462,9 @@ async function load() {
       <td><div class="row" style="flex-wrap:nowrap;gap:8px"><div class="stack">${aw.slice(0, 6).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div><span class="muted" style="font-size:12px;white-space:nowrap">${aw.length ? esc(aw.slice(0, 3).map(w => w.name).join('、')) + (aw.length > 3 ? ` 等 ${aw.length} 人` : '') : '未选择'}</span><button class="btn sm" onclick="pickAwardees('${p.id}')">选择</button></div></td>
       <td><span class="muted" style="font-size:12px">${ws.length}/${aw.length}</span></td>
       <td><select class="input" style="height:28px;width:auto" onchange="setMode('${p.id}',this.value)">${PMODES.map(([mm]) => `<option value="${mm}"${mm === m ? ' selected' : ''}>${modeName(mm)}</option>`).join('')}</select></td>
-      <td style="text-align:right"><button class="btn sm danger" onclick="delPrize('${p.id}')">删除</button></td></tr>`; }
+      <td style="text-align:right"><button class="btn sm danger" onclick="delPrize('${p.id}')">删除</button></td></tr>
+      ${aw.length ? `<tr><td></td><td colspan="6" style="padding-top:0"><div class="awl">${aw.map(w => { const e = (p.awardInfo || {})[w.id] || {};
+        return `<button class="awi" onclick="editAward('${p.id}','${w.id}')" title="点击上传照片、填写颁奖词"><img src="${e.photo || w.avatar}"><span><b>${esc(w.name)}</b><i>${e.photo ? '已传照片' : '用签到头像'} · ${e.text ? '已填颁奖词' : '未填颁奖词'}</i></span></button>`; }).join('')}</div></td></tr>` : ''}`; }
       return `<tr><td>${k ? `<button class="btn sm icon" title="上移" onclick="up('${p.id}')">↑</button>` : ''}</td>
       <td><b style="font-weight:500">${esc(p.name)}</b></td><td class="muted">${esc(p.gift)}</td>
       <td><input class="input" type="number" min="1" value="${p.count}" style="width:72px;height:28px" onchange="api('/api/prizes/${p.id}','PUT',{count:+this.value}).then(load)"></td>
@@ -528,17 +535,33 @@ async function pickAwardees(id) {
   const ids = [...document.querySelectorAll('#awList input:checked:not(:disabled)')].map(x => x.value);
   await api('/api/prizes/' + id, 'PUT', { awardees: ids }); toast(`已选 ${ids.length} 人`); load();
 }
+// 特别奖获奖人：颁奖照片（竖版更好看）+ 颁奖词
+async function editAward(zid, pid) {
+  const z = S.prizes.find(p => p.id === zid), w = S.participants.find(p => p.id === pid); if (!z || !w) return;
+  const e = (z.awardInfo || {})[pid] || {}; let photo = null, drop = false;
+  const body = `<div style="display:flex;gap:14px;align-items:flex-start"><div style="flex:none;text-align:center"><img id="awPv" src="${e.photo || w.avatar}" style="width:120px;height:160px;object-fit:cover;border-radius:10px;border:1px solid var(--line-2);display:block">
+    <div class="row" style="margin-top:8px;gap:6px;justify-content:center"><button class="btn sm" type="button" onclick="$('awPh').click()">上传照片</button>${e.photo ? '<button class="btn sm" type="button" id="awDrop">用头像</button>' : ''}</div><input type="file" id="awPh" accept="image/jpeg,image/png,image/webp" hidden></div>
+    <div style="flex:1"><textarea class="input" id="awTx" maxlength="300" placeholder="颁奖词，如：三年如一日扎根一线，带领团队完成……（300 字以内，大屏逐字出现）" style="width:100%;height:160px">${esc(e.text || '')}</textarea></div></div>`;
+  const p = ask({ title: `${esc(z.name)} · ${esc(w.name)}`, desc: '照片建议竖版半身照，不传就用签到头像。', body, ok: '保存' });
+  $('awPh').onchange = ev => { const f = ev.target.files[0]; if (!f) return; shrink(f, 1600, .9).then(b => { photo = b; drop = false; $('awPv').src = URL.createObjectURL(b); }, er => toast(er.message)); };
+  if ($('awDrop')) $('awDrop').onclick = () => { drop = true; photo = null; $('awPv').src = w.avatar; };
+  if (!await p) return;
+  const text = $('awTx').value.trim();
+  await api(`/api/prizes/${zid}/award/${pid}`, 'PUT', { text });
+  if (photo || drop) { const r = await fetch(`/api/prizes/${zid}/award/${pid}/photo`, { method: 'POST', headers: { 'x-admin': K, 'Content-Type': photo ? 'image/jpeg' : 'application/octet-stream' }, body: photo || new Uint8Array() }); if (!r.ok) toast('照片上传失败'); }
+  toast('已保存'); load();
+}
 const setNoDraw = (id, v) => api('/api/participants/' + id, 'PUT', { noDraw: v }).then(() => { toast(v ? '已设为不参与抽奖' : '已恢复参与抽奖'); load(); });
 const setMode = (id, m) => api('/api/prizes/' + id, 'PUT', { mode: m }).then(load);
 const delPrize = id => confirm('删除这个奖项及其中奖记录？') && api('/api/prizes/' + id, 'DELETE').then(() => { toast('已删除'); load(); });
 const up = id => { const ids = S.prizes.map(p => p.id), i = ids.indexOf(id), m = S.prizes[i].mode || 'sphere'; let j = i - 1; while (j >= 0 && (S.prizes[j].mode || 'sphere') !== m) j--; if (j < 0) return; [ids[j], ids[i]] = [ids[i], ids[j]]; api('/api/prizes/reorder', 'POST', { ids }).then(load); };
 const revoke = id => confirm('撤销这条中奖记录？撤销后可重抽') && api('/api/winners/' + id, 'DELETE').then(() => { toast('已撤销'); load(); });
 const delPerson = (id, n) => confirm(`移除 ${n}？`) && api('/api/participants/' + id, 'DELETE').then(load);
-const MUSIC_LABEL = { draw: ['抽奖中', '球转动和冲刺赛时循环播放'], win: ['揭晓', '公布中奖者时播放一次'], idle: ['签到墙待机', '大屏停在签到墙时循环，需打开“待机时也放轻音乐”'], stage: ['抽奖页待机', '大屏停在抽奖页（头像球）时循环，需打开“待机时也放轻音乐”'] };
+const MUSIC_LABEL = { draw: ['抽奖中', '球转动和冲刺赛时循环播放'], win: ['揭晓', '公布中奖者时播放一次'], idle: ['签到墙待机', '大屏停在签到墙时循环，需打开“待机时也放轻音乐”'], stage: ['抽奖页待机', '大屏停在抽奖页（头像球）时循环，需打开“待机时也放轻音乐”'], award: ['颁奖', '大屏切到特别奖颁奖画面时循环，公布时先放揭晓音乐'] };
 function renderMusic() {
   const m = S.settings.music || {}; const f = m.files || {};
   $('mOn').checked = $('mOnQuick').checked = m.on !== false; $('mIdle').checked = !!m.idle; $('mVol').value = Math.round((m.volume ?? .8) * 100);
-  $('musicSlots').innerHTML = ['idle', 'stage', 'draw', 'win'].map(k => `<div class="setting"><div><div class="t">${MUSIC_LABEL[k][0]}音乐</div><div class="s">${f[k] ? '已上传自定义音乐' : '使用内置配乐'} · ${MUSIC_LABEL[k][1]}</div></div>
+  $('musicSlots').innerHTML = ['idle', 'stage', 'draw', 'win', 'award'].map(k => `<div class="setting"><div><div class="t">${MUSIC_LABEL[k][0]}音乐</div><div class="s">${f[k] ? '已上传自定义音乐' : '使用内置配乐'} · ${MUSIC_LABEL[k][1]}</div></div>
     <div class="row"><button class="btn sm" onclick="pickMusic('${k}')">上传</button>${f[k] ? `<button class="btn sm" onclick="upMusic('${k}', null)">恢复内置</button>` : ''}</div></div>`).join('');
 }
 const setMusic = patch => api('/api/settings', 'PUT', { music: patch }).then(() => { toast('已保存'); load(); });
@@ -564,6 +587,7 @@ function renderRemote() {
   else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && PLAY === 'award' && S.prizes.filter(z => z.mode === 'award').every(z => !(z.awardees || []).length)) { t = '请先选择获奖人'; sub = '去「奖项」页的特别奖里选择'; dis = true; }
   else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY && playLeft(z) > 0)) { t = PLAY === 'award' ? '特别奖已全部颁发' : '此玩法已抽完'; sub = '可切换其他玩法'; dis = true; }
   else if (ROUND.phase === 'running') { t = '停'; sub = '慢慢停下并揭晓中奖者'; cls = 'stop'; }
+  else if (ROUND.phase === 'revealed' && ROUND.mode === 'award') { t = '下一位'; sub = '大屏逐个公布获奖人，最后一位后收起'; }
   else if (ROUND.phase === 'revealed') { t = '收起结果'; sub = '回到待机，准备下一轮'; }
   else if (sc === 'mosaic' && !SCR.revealed) { t = '揭幕'; sub = '头像铺满 Logo 并出现标语'; }
   else if (sc === 'mosaic') { t = '进入抽奖'; sub = '切到抽奖页'; }
@@ -575,7 +599,7 @@ function renderRemote() {
   $('wallBox').style.display = sc === 'mosaic' ? '' : 'none'; $('drawBox').style.display = sc === 'mosaic' ? 'none' : '';
   [...$('dPlay').children].forEach(x => x.disabled = ROUND.phase !== 'idle');
   $('unrevealBtn').style.display = sc === 'mosaic' && SCR.revealed && ROUND.phase === 'idle' ? '' : 'none';
-  $('remoteHint').textContent = `大屏：${sc === 'mosaic' ? (SCR.revealed ? '签到墙（已揭幕）' : '签到墙') : SCR.scene === 'race' ? '冲刺赛' : '抽奖'}`;
+  $('remoteHint').textContent = `大屏：${sc === 'mosaic' ? (SCR.revealed ? '签到墙（已揭幕）' : '签到墙') : SCR.scene === 'race' ? '冲刺赛' : SCR.scene === 'award' ? '特别奖' : '抽奖'}`;
 }
 function mainAct() {
   const sc = SCR.scene === 'mosaic' ? 'mosaic' : 'sphere';
@@ -616,6 +640,14 @@ $('bgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; 
   const im = new Image(); im.onload = () => { const k = Math.min(1, 2560 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(b => upBg(b), 'image/jpeg', .86); URL.revokeObjectURL(im.src); };
   im.onerror = () => toast('图片读不出来'); im.src = URL.createObjectURL(f); };
+// 图片缩到最长边 max、转 JPG
+const shrink = (f, max, q = .86) => new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); c.toBlob(ok, 'image/jpeg', q); URL.revokeObjectURL(im.src); }; im.onerror = () => no(new Error('图片读不出来')); im.src = URL.createObjectURL(f); });
+$('awBgFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; toast('处理中…'); shrink(f, 2560).then(upAwardBg, er => toast(er.message)); };
+async function upAwardBg(blob) {
+  const r = await fetch('/api/award-bg', { method: 'POST', headers: { 'x-admin': K, 'Content-Type': blob ? 'image/jpeg' : 'application/octet-stream' }, body: blob || new Uint8Array() });
+  if (!r.ok) return toast('上传失败'); toast(blob ? '颁奖背景已更换' : '已切回内置颁奖背景'); load();
+}
 async function upBg(blob) {
   const r = await fetch('/api/bg', { method: 'POST', headers: { 'x-admin': K, 'Content-Type': blob ? 'image/jpeg' : 'application/octet-stream' }, body: blob || new Uint8Array() });
   if (!r.ok) return toast('上传失败'); toast(blob ? '背景已更换' : '已切回内置背景'); load();
@@ -697,7 +729,10 @@ const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐', 
 const capPer = m => { const c = document.getElementById('pCount-' + m), e = document.getElementById('pPer-' + m); if (!c || !e) return; const mx = Math.max(1, Math.min(modeCap(m), +c.value || 1)); e.max = mx; if (+e.value > mx) e.value = mx; };
 const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : m === 'award' ? 100 : 10;
 let PLAY = localStorage.ld_play || 'sphere';
-const setPlay = m => { if (ROUND.phase !== 'idle') return toast('本轮结束后再切换玩法'); PLAY = m; localStorage.ld_play = m; nSig = ''; fillPrizes(true); syncN(); renderRemote(); };
+const setPlay = m => { if (ROUND.phase !== 'idle') return toast('本轮结束后再切换玩法'); PLAY = m; localStorage.ld_play = m; nSig = ''; fillPrizes(true); syncN(); renderRemote();
+  // 大屏在抽奖页时：选特别奖切到颁奖画面，切走时回到抽奖球
+  const act = SCR.scene === 'mosaic' ? '' : m === 'award' ? 'award' : SCR.scene === 'award' ? 'sphere' : '';
+  if (act) fetch('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin': K }, body: JSON.stringify({ action: act }) }).catch(() => {}); };
 const saveFill = () => api('/api/settings', 'PUT', { wallFill: $('dFill').checked, wallFillN: Math.max(0, Math.min(400, +$('dFillN').value || 0)) }).then(() => toast($('dFill').checked ? '已填充签到墙' : '已关闭填充')).catch(() => {});
 // 本轮抽奖：只列当前玩法的奖项；当前奖项抽完就切到同玩法下一个没抽完的
 function fillPrizes(reset) {
