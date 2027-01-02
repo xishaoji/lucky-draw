@@ -111,6 +111,11 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #awardStage{position:fixed;inset:0;z-index:2;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .8s;background:#1a0303}
 #awardStage.show{opacity:1}
 #awardStage .bg{position:absolute;inset:-3%;background:center/cover no-repeat;animation:awZoom 30s ease-in-out infinite alternate;transition:filter .8s,transform .8s}
+#awardStage .ttl{position:absolute;left:6vw;right:6vw;top:34vh;text-align:center;z-index:1;transition:opacity .6s,transform .6s}
+#awardStage .ttl .lb{font-size:2.2vh;letter-spacing:.8em;color:var(--text-2)}
+#awardStage .ttl .nm{font-size:9vh;font-weight:700;letter-spacing:.25em;margin-top:2vh;filter:drop-shadow(0 .6vh 2vh rgba(0,0,0,.6))}
+#awardStage .ttl .gf{font-size:2.4vh;letter-spacing:.2em;color:var(--text-2);margin-top:1.6vh}
+#awardStage.dim .ttl{opacity:0;transform:scale(.96)}
 #awardStage.dim .bg{filter:blur(18px) brightness(.45) saturate(1.1)}
 #awardStage::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
 @keyframes awZoom{to{transform:scale(1.06)}}
@@ -153,7 +158,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <canvas id="cvMosaic" class="scene"></canvas>
 <canvas id="cvSphere" class="scene hidden"></canvas>
 <canvas id="cvRace" class="scene hidden"></canvas>
-<div id="awardStage"><div class="bg" id="awardBg"></div></div>
+<div id="awardStage"><div class="bg" id="awardBg"></div><div class="ttl"><div class="lb">特 别 奖</div><div class="nm gold-text" id="awTtl"></div><div class="gf" id="awTtlGift"></div></div></div>
 
 <div id="top" class="glass pill"><span class="dot"></span><h1 id="title">年会抽奖</h1><span class="mode" id="modeName">签到墙</span></div>
 <div id="qr" class="glass"><div class="code"><img src="/api/qr.svg" alt=""></div><div class="t">扫码签到</div></div>
@@ -1068,6 +1073,7 @@ function updateLeft() {
   $('n').max = Math.max(cap, 1); if (+$('n').value > cap) $('n').value = Math.max(cap, 1);
   stepUi(); ddRender();
   if (!busy) $('btn').textContent = p.mode === 'award' ? '颁奖' : '开始';
+  if (p.mode === 'award') { $('awTtl').textContent = p.name; $('awTtlGift').textContent = p.gift || ''; }
 }
 $('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic') { if (p.mode === 'sphere') { if (!B.tiles.length) buildSphere(); show('sphere'); } else if (p.mode === 'award') show('award'); } };
 async function api(path, body) {
