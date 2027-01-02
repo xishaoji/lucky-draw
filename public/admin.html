@@ -379,6 +379,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <div class="card">
         <h3>活动结束 · 归档 <span class="hint">备份签到和中奖，可下载；再复位成新活动</span></h3>
         <div class="setting"><div><div class="t">归档并重置</div><div class="s">先打包备份，再清空签到和中奖；主题、Logo、音乐保留</div></div><div class="row"><button class="btn sm" onclick="archiveNow(false)">仅备份</button><button class="btn sm danger" onclick="archiveNow(true)">归档并重置</button></div></div>
+        <div class="setting"><div><div class="t">导入归档</div><div class="s">把另一台电脑或服务器导出的归档（zip）导进来，替换这里的签到、头像、奖项和中奖记录；导入前会先自动备份当前数据。主题、Logo、音乐保留</div></div><div class="row"><button class="btn sm" onclick="$('archFile').click()">选择归档文件</button><input type="file" id="archFile" accept=".zip,application/zip" hidden onchange="importArch(this.files[0]);this.value=''"></div></div>
         <div id="archList"></div>
       </div>
       <div class="card">
@@ -737,8 +738,19 @@ async function archiveNow(reset) {
 }
 async function loadArch() {
   const list = await api('/api/archives');
-  $('archList').innerHTML = list.length ? list.map(a => `<div class="setting"><div><div class="t" style="font-size:13px">${esc(a.name)}</div><div class="s">${new Date(a.at).toLocaleString('zh-CN', { hour12: false })} · ${(a.size / 1024 / 1024).toFixed(a.size > 1048576 ? 1 : 2)} MB</div></div><div class="row"><a class="btn sm" href="/api/archives/${encodeURIComponent(a.name)}?key=${encodeURIComponent(K)}">下载</a><button class="btn sm" onclick="delArch('${esc(a.name).replace(/'/g, '')}')">删除</button></div></div>`).join('') : '<div class="s" style="padding:6px 2px;color:var(--text-3,#888)">还没有归档</div>';
+  $('archList').innerHTML = list.length ? list.map(a => `<div class="setting"><div><div class="t" style="font-size:13px">${esc(a.name)}</div><div class="s">${new Date(a.at).toLocaleString('zh-CN', { hour12: false })} · ${(a.size / 1024 / 1024).toFixed(a.size > 1048576 ? 1 : 2)} MB</div></div><div class="row"><a class="btn sm" href="/api/archives/${encodeURIComponent(a.name)}?key=${encodeURIComponent(K)}">下载</a><button class="btn sm" onclick="restoreArch('${esc(a.name).replace(/'/g, '')}')">恢复</button><button class="btn sm" onclick="delArch('${esc(a.name).replace(/'/g, '')}')">删除</button></div></div>`).join('') : '<div class="s" style="padding:6px 2px;color:var(--text-3,#888)">还没有归档</div>';
 }
+const archDone = d => { toast(`已导入：${d.participants} 人签到、${d.winners} 条中奖、${d.prizes} 个奖项`); load(); loadArch(); };
+const archAsk = what => ask({ title: '导入并替换当前数据？', desc: `${what}<br>会替换现在的签到、头像、奖项、中奖记录和员工名单；替换前会先把当前数据自动归档一份，导错了可以在列表里点「恢复」找回。主题、Logo、音乐保留。`, ok: '导入', danger: true });
+async function importArch(f) {
+  if (!f) return; if (!/\.zip$/i.test(f.name)) return toast('请选择 .zip 归档文件');
+  if (!await archAsk(esc(f.name))) return;
+  toast('正在导入…');
+  const r = await fetch('/api/archives/import', { method: 'POST', headers: { 'Content-Type': 'application/zip', 'x-admin': K }, body: f }).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : { error: '上传失败，请检查网络' };
+  if (!r || !r.ok) return toast(d.error || '导入失败'); archDone(d);
+}
+async function restoreArch(n) { if (!await archAsk(esc(n))) return; archDone(await api('/api/archives/' + encodeURIComponent(n) + '/restore', 'POST')); }
 async function delArch(n) { if (!await ask({ title: '删除这个归档？', desc: esc(n) + '<br>删除后无法恢复。', ok: '删除', danger: true })) return; await api('/api/archives/' + encodeURIComponent(n), 'DELETE'); loadArch(); }
 async function clearCheckins() {
   const n = S.participants.length, w = S.winners.length;

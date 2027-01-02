@@ -666,12 +666,55 @@ function buildArchive() {
     { name: 'db.json', data: JSON.stringify({ archivedAt: new Date().toISOString(), title: db.settings.title || config.title, participants: db.participants, prizes: db.prizes, winners: db.winners, roster: db.roster }, null, 1) },
   ];
   for (const p of db.participants) { const f = avatarFile(p); if (f && !f.startsWith('mock-') && !f.includes('/') && fs.existsSync(path.join(AVATAR_DIR, f))) entries.push({ name: 'avatars/' + f, data: fs.readFileSync(path.join(AVATAR_DIR, f)) }); }
+  for (const z of db.prizes) for (const e of Object.values(z.awardInfo || {})) { const f = e && e.photo ? path.basename(e.photo) : ''; if (f && fs.existsSync(path.join(AWARD_DIR, f))) entries.push({ name: 'award/' + f, data: fs.readFileSync(path.join(AWARD_DIR, f)) }); }
   const stamp = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
   const safeTitle = String(db.settings.title || config.title).replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40);
   let name = `${stamp}-${safeTitle}.zip`, i = 2; while (fs.existsSync(path.join(ARCH_DIR, name))) name = `${stamp}-${safeTitle}-${i++}.zip`;
   fs.writeFileSync(path.join(ARCH_DIR, name), makeZip(entries));
   return { name, participants: db.participants.length, winners: db.winners.length };
 }
+// 读 zip（只认本程序归档用到的 存储 / deflate 两种方式）
+function readZip(buf) {
+  let e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('不是有效的 zip 文件');
+  const n = buf.readUInt16LE(e + 10); let p = buf.readUInt32LE(e + 16); const out = {};
+  for (let i = 0; i < n; i++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('zip 文件损坏');
+    const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
+    const name = buf.slice(p + 46, p + 46 + nl).toString('utf8'); p += 46 + nl + xl + cl;
+    const start = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28), body = buf.slice(start, start + csize);
+    if (name.endsWith('/')) continue;
+    out[name] = method === 0 ? body : method === 8 ? zlib.inflateRawSync(body) : null;
+  }
+  return out;
+}
+// 导入归档：先把当前数据自动归档一份，再用归档里的签到、头像、奖项、中奖记录、员工名单替换；主题 / Logo / 音乐保留本机的
+function importArchive(buf) {
+  const files = readZip(buf);
+  if (!files['db.json']) throw new Error('归档里没有 db.json，不是本程序导出的归档');
+  let d; try { d = JSON.parse(files['db.json'].toString('utf8')); } catch (e) { throw new Error('归档里的 db.json 读不出来'); }
+  if (!Array.isArray(d.participants) || !Array.isArray(d.prizes) || !Array.isArray(d.winners)) throw new Error('归档内容不完整');
+  if (round && round.phase === 'running') throw new Error('正在抽奖，结束后再导入');
+  const backup = (db.participants.length || db.winners.length) ? buildArchive() : null;
+  const safe = f => /^[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(f) ? f : '';
+  let pics = 0;
+  for (const [name, data] of Object.entries(files)) {
+    if (!data) continue;
+    const m = /^(avatars|award)\/([^/]+)$/.exec(name); if (!m || !safe(m[2])) continue;
+    fs.writeFileSync(path.join(m[1] === 'award' ? AWARD_DIR : AVATAR_DIR, m[2]), data); pics++;
+  }
+  db.participants = d.participants; db.prizes = d.prizes; db.winners = d.winners; db.roster = Array.isArray(d.roster) ? d.roster : db.roster;
+  db.savedPrizes = []; round = null;
+  save(); toScreens('refresh', {}); broadcast('round', roundPublic());
+  return { backup: backup && backup.name, participants: db.participants.length, winners: db.winners.length, prizes: db.prizes.length, pics };
+}
+app.post('/api/archives/import', admin, express.raw({ type: () => true, limit: '800mb' }), (req, res) => {
+  try { res.json({ ok: true, ...importArchive(req.body) }); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/archives/:name/restore', admin, (req, res) => {
+  const n = archName(req.params.name); if (!n) return res.status(404).json({ error: '找不到这个归档' });
+  try { res.json({ ok: true, ...importArchive(fs.readFileSync(path.join(ARCH_DIR, n))) }); } catch (e) { res.status(400).json({ error: e.message }); }
+});
 const archName = n => { const b = path.basename(String(n || '')); return b.endsWith('.zip') && fs.existsSync(path.join(ARCH_DIR, b)) ? b : null; };
 app.get('/api/archives', admin, (req, res) => res.json(fs.readdirSync(ARCH_DIR).filter(f => f.endsWith('.zip')).map(f => { const st = fs.statSync(path.join(ARCH_DIR, f)); return { name: f, size: st.size, at: st.mtimeMs }; }).sort((a, b) => b.at - a.at)));
 app.get('/api/archives/:name', admin, (req, res) => { const n = archName(req.params.name); if (!n) return res.status(404).end(); res.download(path.join(ARCH_DIR, n), n); });
