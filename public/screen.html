@@ -217,6 +217,7 @@ let scene = 'mosaic', busy = false, roundData = null;
 // =============== 场景一：头像拼 Logo ===============
 const M = { cv: $('cvMosaic'), x: null, slots: [], cell: 20, revealAt: 0, revealed: false, fly: [], sweep: 0, bounds: null };
 function buildMask() {
+  if (!innerWidth || !innerHeight) return; // 后台隐藏标签页里的预览窗尺寸为 0，等可见后 resize 再建
   M.x = setupCanvas(M.cv);
   const st = S.settings;
   const areaW = W * 0.8, areaH = H * 0.6;

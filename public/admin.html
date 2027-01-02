@@ -418,6 +418,7 @@ $('pcards').innerHTML = PMODES.map(([m, t, h]) => `<div class="card pcard" data-
 
 async function load() {
   S = await (await fetch('/api/state')).json();
+  for (const [id, q] of Object.entries(NODRAW_PENDING)) { const p = S.participants.find(x => x.id === id); if (p) p.noDraw = q.v; }
   document.title = '控制台 · ' + S.title; $('brandTitle').textContent = S.title;
   const won = id => S.winners.filter(w => w.prizeId === id).length;
   const pm = Object.fromEntries(S.participants.map(p => [p.id, p])), zm = Object.fromEntries(S.prizes.map(p => [p.id, p]));
@@ -551,7 +552,16 @@ async function editAward(zid, pid) {
   if (photo || drop) { const r = await fetch(`/api/prizes/${zid}/award/${pid}/photo`, { method: 'POST', headers: { 'x-admin': K, 'Content-Type': photo ? 'image/jpeg' : 'application/octet-stream' }, body: photo || new Uint8Array() }); if (!r.ok) toast('照片上传失败'); }
   toast('已保存'); load();
 }
-const setNoDraw = (id, v) => api('/api/participants/' + id, 'PUT', { noDraw: v }).then(() => { toast(v ? '已设为不参与抽奖' : '已恢复参与抽奖'); load(); });
+// 不参与抽奖：先在本地改好，请求在路上时刷新也按本地值显示，避免连点时开关弹回
+const NODRAW_PENDING = {};
+async function setNoDraw(id, v) {
+  NODRAW_PENDING[id] = (NODRAW_PENDING[id] || { n: 0 }); NODRAW_PENDING[id].n++; NODRAW_PENDING[id].v = v;
+  const p = S.participants.find(x => x.id === id); if (p) p.noDraw = v; renderPeople(); updatePool();
+  try { await api('/api/participants/' + id, 'PUT', { noDraw: v }); toast(v ? '已设为不参与抽奖' : '已恢复参与抽奖'); }
+  catch (e) { if (p) p.noDraw = !v; }
+  finally { if (!--NODRAW_PENDING[id].n) delete NODRAW_PENDING[id]; renderPeople(); updatePool(); }
+}
+function updatePool() { const wonSet = new Set(S.winners.map(w => w.participantId)); $('sPool').textContent = S.participants.filter(p => !p.noDraw && (S.settings.allowRepeatWin || !wonSet.has(p.id))).length; $('sNoDraw').textContent = S.participants.filter(p => p.noDraw).length + ' 人'; }
 const setMode = (id, m) => api('/api/prizes/' + id, 'PUT', { mode: m }).then(load);
 const delPrize = id => confirm('删除这个奖项及其中奖记录？') && api('/api/prizes/' + id, 'DELETE').then(() => { toast('已删除'); load(); });
 const up = id => { const ids = S.prizes.map(p => p.id), i = ids.indexOf(id), m = S.prizes[i].mode || 'sphere'; let j = i - 1; while (j >= 0 && (S.prizes[j].mode || 'sphere') !== m) j--; if (j < 0) return; [ids[j], ids[i]] = [ids[i], ids[j]]; api('/api/prizes/reorder', 'POST', { ids }).then(load); };
