@@ -13,7 +13,7 @@ before(async () => {
   for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/api/state')).ok) return; } catch {} await new Promise(r => setTimeout(r, 200)); }
   throw new Error('服务没启动');
 });
-after(() => { srv && srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+after(async () => { if (srv && srv.exitCode === null) { const exited = new Promise(r => srv.once('exit', r)); srv.kill(); await exited; } fs.rmSync(dir, { recursive: true, force: true }); });
 const st = h => fetch(BASE + '/api/state', { headers: h }).then(r => r.json());
 test('自动地址', async () => {
   let s = await st({ 'x-forwarded-host': 'localhost:3000' });

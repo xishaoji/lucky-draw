@@ -18,7 +18,8 @@ before(async () => {
   for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE + '/api/state')).ok) return; } catch {} await new Promise(r => setTimeout(r, 200)); }
   throw new Error('服务 10 秒内没启动');
 });
-after(() => { srv && srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); });
+// 等服务退出（停服时会把未落盘的数据写完）再删临时目录，避免删到一半又被写入
+after(async () => { if (srv && srv.exitCode === null) { const exited = new Promise(r => srv.once('exit', r)); srv.kill(); await exited; } fs.rmSync(dir, { recursive: true, force: true }); });
 
 test('页面都能打开', async () => {
   for (const p of ['/screen.html', '/admin.html', '/checkin', '/qr', '/api/qr.svg']) assert.strictEqual((await fetch(BASE + p)).status, 200, p);
@@ -77,4 +78,27 @@ test('风景 / 名画头像：素材可访问，签到记录所选图片', async
   assert.ok(r.ok);
   const me = (await api('GET', '/api/state')).body.participants.find(p => p.id === r.id);
   assert.strictEqual(me.pic, st.art[0]);
+});
+test('导入归档：替换数据并自动备份当前数据', async () => {
+  const st0 = (await api('GET', '/api/state')).body;
+  const a = (await api('POST', '/api/archive', {})).body.archive;
+  assert.ok(a && a.name, '应生成归档');
+  const zip = Buffer.from(await (await fetch(`${BASE}/api/archives/${encodeURIComponent(a.name)}?key=${KEY}`)).arrayBuffer());
+  await api('POST', '/api/archive', { reset: true, clearPrizes: true });
+  assert.strictEqual((await api('GET', '/api/state')).body.participants.length, 0);
+  const bad = await fetch(BASE + '/api/archives/import', { method: 'POST', headers: { 'content-type': 'application/zip', 'x-admin': KEY }, body: Buffer.from('not a zip') });
+  assert.strictEqual(bad.status, 400);
+  const r = await fetch(BASE + '/api/archives/import', { method: 'POST', headers: { 'content-type': 'application/zip', 'x-admin': KEY }, body: zip }).then(r => r.json());
+  assert.ok(r.ok, JSON.stringify(r));
+  const st1 = (await api('GET', '/api/state')).body;
+  assert.strictEqual(st1.participants.length, st0.participants.length);
+  assert.strictEqual(st1.winners.length, st0.winners.length);
+  assert.strictEqual(st1.prizes.length, st0.prizes.length);
+  const me = st1.participants.find(p => (p.avatar || '').startsWith('/avatars/') && !p.avatar.includes('mock-'));
+  if (me) assert.strictEqual((await fetch(BASE + me.avatar)).status, 200, '头像应随归档恢复');
+  // 再从列表里「恢复」同一个归档，导入前会自动备份当前数据
+  const n0 = (await api('GET', '/api/archives')).body.length;
+  const r2 = await api('POST', `/api/archives/${encodeURIComponent(a.name)}/restore`);
+  assert.ok(r2.body.ok && r2.body.backup, '恢复前应自动备份');
+  assert.strictEqual((await api('GET', '/api/archives')).body.length, n0 + 1);
 });
