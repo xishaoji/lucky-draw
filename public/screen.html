@@ -108,7 +108,7 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 .win .dp{margin-top:.6vh;color:var(--text-2);font-size:1.7vh;letter-spacing:.15em}
 #modal .tip{position:absolute;bottom:4vh;color:var(--text-3);font-size:1.5vh;letter-spacing:.2em}
 /* 特别奖颁奖画面 */
-#awardStage{position:fixed;inset:0;z-index:2;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .8s;background:#1a0303}
+#awardStage{position:fixed;inset:0;z-index:2;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .8s}
 #awardStage.show{opacity:1}
 #awardStage .bg{position:absolute;inset:-3%;background:center/cover no-repeat;animation:awZoom 30s ease-in-out infinite alternate;transition:filter .8s,transform .8s}
 #awardStage .ttl{position:absolute;left:6vw;right:6vw;top:34vh;text-align:center;z-index:1;transition:opacity .6s,transform .6s}
@@ -117,6 +117,10 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #awardStage .ttl .gf{font-size:2.4vh;letter-spacing:.2em;color:var(--text-2);margin-top:1.6vh}
 #awardStage.dim .ttl{opacity:0;transform:scale(.96)}
 #awardStage.dim .bg{filter:blur(18px) brightness(.45) saturate(1.1)}
+#awardStage.custom{background:#000}
+/* 默认：沿用抽奖球的主题背景，只叠加底部金色丝带（黑底图用 screen 混合，黑色自动透明） */
+#awardStage:not(.custom) .bg{mix-blend-mode:screen;opacity:.9;-webkit-mask-image:linear-gradient(180deg,transparent 45%,#000 70%);mask-image:linear-gradient(180deg,transparent 45%,#000 70%);animation:none;inset:0}
+#awardStage:not(.custom)::after{display:none}
 #awardStage::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
 @keyframes awZoom{to{transform:scale(1.06)}}
 body.award #qr,body.award #count{opacity:0;pointer-events:none}
@@ -1216,7 +1220,7 @@ async function load(newId) {
   $('urlWarn').classList.toggle('hidden', !!S.urlOk || PREVIEW);
   { const q = document.querySelector('#qr img'), u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if (q.getAttribute('src') !== u) q.setAttribute('src', u); }
   S.participants.forEach(img);
-  { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; $('awardBg').style.backgroundImage = `url("${st.awardBg || '/award-bg.webp'}")`; }
+  { const st = S.settings, bg = $('stageBg'); bg.dataset.bg = st.bgImage ? 'custom' : (st.bgTheme || 'graphite'); $('bgImg').style.backgroundImage = st.bgImage ? `url("${st.bgImage}")` : ''; $('awardBg').style.backgroundImage = `url("${st.awardBg || '/award-ribbons.webp'}")`; $('awardStage').classList.toggle('custom', !!st.awardBg); }
   const lk = (S.settings.logoText || '') + '|' + (S.settings.logoImage || '');
   if (firstLoad || lk !== lastLogoKey) { lastLogoKey = lk; buildMask(); } else assignMosaic(false, newId);
   { const byId = new Map(S.participants.map(p => [p.id, p])); B.tiles.forEach(t => { const np = t.p && !t.p.scenery && byId.get(t.p.id); if (np) t.p = np; }); }  // 重新签到换了头像：球上同步更新

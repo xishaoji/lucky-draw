@@ -89,19 +89,23 @@
     tick(); const id = setInterval(tick, 400);
     return { stop(fade = 1.5) { clearInterval(id); const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => out.disconnect(), fade * 1000 + 300); } };
   }
-  // 颁奖：72 BPM 庄重进行曲，铜管和弦 + 定音鼓 + 钟声，C–Am–F–G
+  // 颁奖：104 BPM 轻快大调，D–A–Bm–G，拨弦琶音 + 钟琴旋律 + 轻拍手和沙锤，暖垫底
   function awardLoop() {
-    const out = ctx.createGain(); out.gain.value = 0; out.connect(master); out.gain.linearRampToValueAtTime(.75, ctx.currentTime + 2);
-    const chords = [[48, 60, 64, 67], [45, 57, 60, 64], [41, 57, 60, 65], [43, 55, 59, 62]], beat = 60 / 72; let i = 0, next = ctx.currentTime + .1;
-    const timp = (t, f, v) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f * 1.5, t); o.frequency.exponentialRampToValueAtTime(f, t + .08); env(g, t, .004, v, .9); o.connect(g); g.connect(out); o.start(t); o.stop(t + 1); };
-    const tick = () => { while (next < ctx.currentTime + 1.5) { const c = chords[i % 4], bar = next;
-      c.slice(1).forEach(m => [-7, 7].forEach(dt => tone(bar, out, hz(m), { type: 'sawtooth', a: .35, d: beat * 3.6, v: .035, cutoff: 1500, detune: dt })));
-      tone(bar, out, hz(c[0]), { type: 'triangle', a: .05, d: beat * 3.8, v: .16, cutoff: 700 });
-      timp(bar, hz(c[0] - 12), .55); timp(bar + beat * 2, hz(c[0] - 12), .3); if (i % 4 === 3) { timp(bar + beat * 3, hz(c[0] - 12), .25); timp(bar + beat * 3.5, hz(c[0] - 12), .35); }
-      [0, 1, 2, 3].forEach(k => tone(bar + k * beat, out, hz(c[1 + (k % 3)] + 24), { type: 'sine', a: .005, d: 1.6, v: .035 }));
-      next += beat * 4; i++; } };
-    tick(); const id = setInterval(tick, 400);
-    return { stop(fade = 1.2) { clearInterval(id); const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => out.disconnect(), fade * 1000 + 300); } };
+    const out = ctx.createGain(); out.gain.value = 0; out.connect(master); out.gain.linearRampToValueAtTime(.7, ctx.currentTime + 1.5);
+    const chords = [[50, 62, 66, 69], [45, 61, 64, 69], [47, 62, 66, 71], [43, 59, 62, 67]], mel = [78, 76, 74, 76, 78, 81, 78, 76, 73, 74, 76, 73, 71, 74, 78, 74];
+    const spb = 60 / 104 / 2; let step = 0, next = ctx.currentTime + .08;
+    const clap = t => { for (const d of [0, .012, .024]) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise(); f.type = 'bandpass'; f.frequency.value = 1500; f.Q.value = 1.2; env(g, t + d, .001, .12, .09); s.connect(f); f.connect(g); g.connect(out); s.start(t + d, Math.random()); s.stop(t + d + .15); } };
+    const tick = () => { while (next < ctx.currentTime + .3) {
+      const bar = Math.floor(step / 8) % 4, s = step % 8, c = chords[bar];
+      if (s === 0) { tone(next, out, hz(c[0] - 12), { type: 'triangle', a: .01, d: spb * 7, v: .18, cutoff: 600 }); c.slice(1).forEach(m => tone(next, out, hz(m), { type: 'sine', a: .3, d: spb * 7.5, v: .028, cutoff: 1800 })); }
+      if (s === 4) tone(next, out, hz(c[0]), { type: 'triangle', a: .01, d: spb * 3, v: .1, cutoff: 700 });
+      tone(next, out, hz(c[1 + [0, 1, 2, 1, 0, 2, 1, 2][s]]), { type: 'triangle', a: .004, d: .22, v: .06, cutoff: 3200 });
+      if (s % 2 === 0) tone(next, out, hz(mel[(bar * 4 + s / 2) % 16]), { type: 'sine', a: .003, d: .7, v: .05 });
+      if (s === 2 || s === 6) clap(next);
+      hat(next, out, s % 2 ? .05 : .09, .04);
+      next += spb; step++; } };
+    tick(); const id = setInterval(tick, 50);
+    return { stop(fade = 1) { clearInterval(id); const t = ctx.currentTime; out.gain.cancelScheduledValues(t); out.gain.setValueAtTime(out.gain.value, t); out.gain.linearRampToValueAtTime(0, t + fade); setTimeout(() => out.disconnect(), fade * 1000 + 300); } };
   }
   const BUILTIN = { draw: drawLoop, roll, win, idle: idleLoop, stage: stageLoop, award: awardLoop };
   // 颁奖音乐跟待机一样按画面切换，但不受「待机时也放轻音乐」开关影响

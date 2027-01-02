@@ -381,7 +381,7 @@ app.post('/api/bg', admin, express.raw({ type: () => true, limit: '12mb' }), (re
   const f = `bg-${id()}.${/png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg'}`; fs.writeFileSync(path.join(BG_DIR, f), req.body);
   db.settings.bgImage = `/bg/${f}`; save(); toScreens('refresh', {}); res.json({ ok: true, url: db.settings.bgImage });
 });
-// 颁奖画面背景图：空 body 表示恢复内置（public/award-bg.webp）
+// 颁奖画面背景图：空 body 表示恢复默认（抽奖球主题背景 + public/award-ribbons.webp 丝带）
 app.post('/api/award-bg', admin, express.raw({ type: () => true, limit: '12mb' }), (req, res) => {
   for (const f of fs.readdirSync(BG_DIR)) if (f.startsWith('award-')) fs.rmSync(path.join(BG_DIR, f), { force: true });
   if (!req.body || !req.body.length) { db.settings.awardBg = ''; save(); toScreens('refresh', {}); return res.json({ ok: true }); }

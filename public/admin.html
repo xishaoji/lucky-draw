@@ -320,7 +320,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;back
       <div class="setting"><div><div class="t">消消乐特效</div><div class="s">淘汰时用的特效；混合会轮流出现激光、刀光、彩带、陨石</div></div><div class="seg" id="sFx"><button data-v="mix" onclick="setTheme({matchFx:'mix'})">混合</button><button data-v="laser" onclick="setTheme({matchFx:'laser'})">激光</button><button data-v="blade" onclick="setTheme({matchFx:'blade'})">刀光</button><button data-v="ribbon" onclick="setTheme({matchFx:'ribbon'})">彩带</button><button data-v="meteor" onclick="setTheme({matchFx:'meteor'})">陨石</button></div></div>
       <div class="setting"><div><div class="t">背景</div><div class="s" id="bgState">石墨：深灰带冷暖微光；午夜：深蓝；暖夜：暖棕</div></div><div class="row"><div class="seg" id="sBg"><button data-v="graphite" onclick="setTheme({bgTheme:'graphite'})">石墨</button><button data-v="midnight" onclick="setTheme({bgTheme:'midnight'})">午夜</button><button data-v="ember" onclick="setTheme({bgTheme:'ember'})">暖夜</button></div><button class="btn sm" onclick="$('bgFile').click()">上传图片</button><button class="btn sm" id="bgClear" onclick="upBg(null)" style="display:none">用内置</button></div>
         <input type="file" id="bgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
-      <div class="setting"><div><div class="t">颁奖背景</div><div class="s" id="awBgState">特别奖颁奖画面的背景，默认黑金舞台背景</div></div><div class="row"><button class="btn sm" onclick="$('awBgFile').click()">上传图片</button><button class="btn sm" id="awBgClear" onclick="upAwardBg(null)" style="display:none">用内置</button></div>
+      <div class="setting"><div><div class="t">颁奖背景</div><div class="s" id="awBgState">特别奖颁奖画面的背景，默认沿用抽奖球背景，底部加金色丝带</div></div><div class="row"><button class="btn sm" onclick="$('awBgFile').click()">上传图片</button><button class="btn sm" id="awBgClear" onclick="upAwardBg(null)" style="display:none">用内置</button></div>
         <input type="file" id="awBgFile" accept="image/jpeg,image/png,image/webp" hidden></div>
       <div class="setting"><div><div class="t">彩纸屑</div><div class="s">揭幕、公布中奖、冲刺赛冲线时喷出</div></div><div class="seg" id="sConf"><button data-v="champagne" onclick="setTheme({confetti:'champagne'})">香槟</button><button data-v="gold" onclick="setTheme({confetti:'gold'})">金箔</button><button data-v="color" onclick="setTheme({confetti:'color'})">彩色</button><button data-v="off" onclick="setTheme({confetti:'off'})">关闭</button></div></div>
       </div>
@@ -447,7 +447,7 @@ async function load() {
   [...$('sBg').children].forEach(b => b.classList.toggle('on', !bgCustom && b.dataset.v === (S.settings.bgTheme || 'graphite')));
   [...$('sConf').children].forEach(b => b.classList.toggle('on', b.dataset.v === (S.settings.confetti || 'champagne')));
   $('bgClear').style.display = bgCustom ? '' : 'none';
-  $('awBgClear').style.display = S.settings.awardBg ? '' : 'none'; $('awBgState').textContent = S.settings.awardBg ? '正在用上传的图片 · 特别奖颁奖画面的背景' : '特别奖颁奖画面的背景，默认黑金舞台背景';
+  $('awBgClear').style.display = S.settings.awardBg ? '' : 'none'; $('awBgState').textContent = S.settings.awardBg ? '正在用上传的图片 · 特别奖颁奖画面的背景' : '特别奖颁奖画面的背景，默认沿用抽奖球背景，底部加金色丝带';
   $('bgState').textContent = bgCustom ? '正在用上传的图片（会自动压暗一层，保证头像清楚）' : '石墨：深灰带冷暖微光；午夜：深蓝；暖夜：暖棕';
   renderPhase(S.round); ROUND = S.round || { phase: 'idle' }; if (S.screen) SCR = S.screen; renderRemote(); renderMusic();
   // 奖项进度
