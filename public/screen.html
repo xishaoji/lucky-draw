@@ -120,9 +120,9 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #awardStage::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
 @keyframes awZoom{to{transform:scale(1.06)}}
 body.award #qr,body.award #count{opacity:0;pointer-events:none}
-#awardCard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:flex-start;gap:6vh;padding:0 8vw 0 9vw;opacity:0;pointer-events:none;transition:opacity .6s}
+#awardCard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:flex-start;gap:5vh;padding:0 7vw 0 16vw;opacity:0;pointer-events:none;transition:opacity .6s}
 #awardCard.show{opacity:1;pointer-events:auto}
-#awardCard .ph{flex:none;height:64vh;aspect-ratio:3/4;border-radius:2vh;padding:.5vh;background:conic-gradient(from 200deg,#fff,rgba(255,255,255,.2),#cfe3ff,rgba(255,255,255,.2),#fff);box-shadow:0 3vh 8vh rgba(0,0,0,.5),0 0 80px rgba(255,255,255,.3);opacity:0;transform:translateX(-5vh) scale(.96);transition:all .9s cubic-bezier(.2,1,.3,1)}
+#awardCard .ph{flex:none;height:60vh;aspect-ratio:3/4;border-radius:2vh;padding:.5vh;background:conic-gradient(from 200deg,#fff,rgba(255,255,255,.2),#cfe3ff,rgba(255,255,255,.2),#fff);box-shadow:0 3vh 8vh rgba(0,0,0,.5),0 0 80px rgba(255,255,255,.3);opacity:0;transform:translateX(-5vh) scale(.96);transition:all .9s cubic-bezier(.2,1,.3,1)}
 #awardCard .ph img{width:100%;height:100%;object-fit:cover;border-radius:1.6vh;display:block;border:.5vh solid #0c0a18;box-sizing:border-box;background:#0c0a18}
 #awardCard .tx{flex:1;min-width:0;max-width:62vw;opacity:0;transform:translateX(5vh);transition:all .9s .15s cubic-bezier(.2,1,.3,1)}
 #awardCard.in .ph,#awardCard.in .tx{opacity:1;transform:none}
