@@ -836,6 +836,7 @@ const imp = () => api('/api/import', 'POST', { csv: $('csv').value }).then(d => 
 if (!K) { K = prompt('请输入后台口令') || ''; localStorage.ld_admin = K; }
 route(); load();
 const es = new EventSource('/api/events?role=screen');
+let esOpened = false; es.addEventListener('open', () => { if (esOpened) load(); esOpened = true; }); // 断线重连后补拉状态
 es.addEventListener('screen', e => { SCR = JSON.parse(e.data); syncPlayToScreen(); renderRemote(); });
 // 玩法跟着大屏走：大屏在抽奖球就不停在特别奖，大屏在颁奖画面就选中特别奖
 function syncPlayToScreen() {

@@ -64,12 +64,16 @@ function save() {
   // 签到被删/清空后，特别奖获奖人跟着去掉
   if (db.prizes) { const ids = new Set(db.participants.map(p => p.id)); for (const z of db.prizes) if (z.mode === 'award') { z.awardees = (z.awardees || []).filter(x => ids.has(x)); z.count = z.awardees.length; } }
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const tmp = DB_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
-    fs.renameSync(tmp, DB_FILE);
-  }, 100);
+  saveTimer = setTimeout(writeDb, 100);
 }
+function writeDb() {
+  saveTimer = null;
+  const tmp = DB_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
+  fs.renameSync(tmp, DB_FILE);
+}
+// 停止服务（Ctrl+C / docker stop / systemctl stop）时，把还没落盘的改动立刻写进去
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { try { if (saveTimer) { clearTimeout(saveTimer); writeDb(); } } catch (e) { console.error('保存失败', e); } process.exit(0); });
 const id = () => crypto.randomBytes(8).toString('hex');
 
 // ---------- 实时推送（SSE） ----------
@@ -240,7 +244,7 @@ app.get('/api/qr.svg', async (req, res) => {
   res.set('Cache-Control', 'no-store'); res.type('image/svg+xml').send(await QRCode.toString(`${baseUrl(req).url}/checkin`, { type: 'svg', margin: 1 }));
 });
 app.get('/api/events', (req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.write('retry: 3000\n\n');
   // big=1：真正的大屏页（后台预览窗不算），用来判断大屏是否打开
   const c = { res, role: req.query.role === 'phone' ? 'phone' : 'screen', big: req.query.big === '1' };

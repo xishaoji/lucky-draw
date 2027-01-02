@@ -1251,6 +1251,8 @@ addEventListener('message', e => {
 const es = new EventSource('/api/events?role=screen' + (PREVIEW ? '' : '&big=1'));
 let ckT; es.addEventListener('checkin', e => { const d = JSON.parse(e.data); clearTimeout(ckT); ckT = setTimeout(() => load(d.participant.id), 200); });
 es.addEventListener('refresh', () => load());
+// 断线重连后（Wi-Fi 抖动、代理超时）重新拉一次状态，补上断线期间的变化
+let esOpened = false; es.addEventListener('open', () => { if (esOpened) load(); esOpened = true; });
 es.addEventListener('cheer', e => {
   const d = JSON.parse(e.data);
   if (d.feed && B.phase === 'spinning') B.boost = Math.min(SPIN_DRAW * .6, B.boost + d.feed * .0006);
