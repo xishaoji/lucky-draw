@@ -1,6 +1,6 @@
 {
   "name": "lucky-draw",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "年会签到抽奖：扫码签到 Logo 墙 + 3D 头像抽奖球 + 冲刺赛",
   "main": "server.js",
   "scripts": {
