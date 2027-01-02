@@ -166,6 +166,13 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .bigbtn.live span{color:#55555e}
 .bigbtn[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:20;padding:10px 12px;border-radius:10px;background:#1c1c22;color:#e9e9ee;border:1px solid rgba(255,255,255,.14);font-size:12px;line-height:1.6;font-weight:400;white-space:pre-line;box-shadow:0 10px 30px rgba(0,0,0,.45);pointer-events:none}
 @media (max-width:640px){.oneclick{grid-template-columns:1fr}}
+/* 手机：表格横向滑动、不再一字一行（只影响 760px 以下，电脑端不变） */
+@media(max-width:760px){
+  .card:has(> table),.scroll,.pscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .card table th,.card table td{white-space:nowrap}
+  .fillrow{flex-wrap:wrap}.fillrow .s{flex-basis:100%;order:3}
+}
+
 .setting .t{font-weight:500}
 .setting .s{color:var(--text-3);font-size:12px;margin-top:3px}
 .switch{position:relative;display:inline-block;vertical-align:middle;width:38px;height:22px;flex:none}
