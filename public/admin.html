@@ -684,14 +684,18 @@ function fillPrizes(reset) {
 }
 function syncN() {
   [...$('dPlay').children].forEach(b => b.classList.toggle('on', b.dataset.v === PLAY));
-  const mt = PLAY === 'match'; $('dLbl').textContent = mt ? '本局留下人数（最多 20）' : '本轮抽奖'; $('dPrize').style.display = mt ? 'none' : ''; $('dMatchInfo').style.display = mt ? 'flex' : 'none';
+  const mt = PLAY === 'match', mine = S.prizes.filter(z => (z.mode || 'sphere') === PLAY), none = !mine.length, done = !none && mine.every(z => playLeft(z) <= 0), empty = none || done;
+  $('dLbl').textContent = empty ? '本轮抽奖' : mt ? '本局留下人数（最多 20）' : '本轮抽奖';
+  $('dPrize').style.display = mt || empty ? 'none' : ''; $('dMatchInfo').style.display = mt || empty ? 'flex' : 'none';
+  const nb = $('dN').closest('.stepper') || $('dN'); nb.style.display = empty ? 'none' : '';
+  if (empty) { $('dMatchInfo').innerHTML = none ? `<span>还没有${modeName(PLAY)}奖项，<a href="#prizes" style="text-decoration:underline">去「奖项」页添加</a></span>` : `${modeName(PLAY)}奖项已全部抽完`; return; }
   if (mt) {
     const rem = S.prizes.filter(z => z.mode === 'match').map(z => [z.name, Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length)]).filter(q => q[1]);
     const total = rem.reduce((a, q) => a + q[1], 0), cap = Math.max(1, Math.min(20, total));
     if (nSig !== 'match:' + cap) { nSig = 'match:' + cap; $('dN').value = cap; }
     $('dN').max = cap; if (+$('dN').value > cap) $('dN').value = cap;
     let k = +$('dN').value; const take = []; for (const [nm, l] of rem) { if (k <= 0) break; const c = Math.min(l, k); take.push(`${nm}×${c}`); k -= c; }
-    $('dMatchInfo').textContent = total ? `本局：${take.join('、')}` : (S.prizes.some(z => z.mode === 'match') ? '消消乐奖项已全部抽完' : '还没有消消乐奖项');
+    $('dMatchInfo').textContent = `本局：${take.join('、')}`;
     return;
   }
   const p = S.prizes.find(x => x.id === $('dPrize').value); if (!p) return;
