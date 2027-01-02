@@ -387,14 +387,14 @@ app.delete('/api/winners/:id', admin, (req, res) => {
 app.post('/api/prizes', admin, (req, res) => {
   const { name, count, gift, mode, perDraw } = req.body;
   if (!name || !(count > 0)) return res.status(400).json({ error: '奖项名和名额必填' });
-  db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.min(MODE_CAP(modeOf(mode)), Math.max(0, Number(perDraw) || 0)), mode: modeOf(mode) });
+  db.prizes.push({ id: id(), name: String(name).slice(0, 30), gift: String(gift || '').slice(0, 60), count: Number(count), perDraw: Math.min(MODE_CAP(modeOf(mode)), Number(count), Math.max(0, Number(perDraw) || 0)), mode: modeOf(mode) });
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
 app.put('/api/prizes/:id', admin, (req, res) => {
   const p = db.prizes.find(x => x.id === req.params.id); if (!p) return res.status(404).end();
   delete p.rehearsal;
   ['name', 'gift', 'count', 'mode', 'perDraw'].forEach(k => req.body[k] !== undefined && (p[k] = k === 'count' || k === 'perDraw' ? Math.max(0, Number(req.body[k]) || 0) : k === 'mode' ? modeOf(req.body[k]) : req.body[k]));
-  p.perDraw = Math.min(p.perDraw || 0, MODE_CAP(p.mode));
+  p.perDraw = Math.min(p.perDraw || 0, MODE_CAP(p.mode), p.count || 0);
   save(); toScreens('refresh', {}); res.json({ ok: true });
 });
 app.delete('/api/prizes/:id', admin, (req, res) => {

@@ -100,7 +100,7 @@ section.view.on{display:block}
 .main-btn small{font-size:11px;font-weight:400;letter-spacing:0;opacity:.6}
 .main-btn.stop{background:#fff;color:#0a0a0c;box-shadow:0 0 0 4px rgba(255,255,255,.12),0 0 30px rgba(255,255,255,.25);animation:breath 1.6s ease-in-out infinite}
 @keyframes breath{50%{box-shadow:0 0 0 7px rgba(255,255,255,.06),0 0 40px rgba(255,255,255,.35)}}
-.main-btn:disabled{opacity:.5;cursor:default}
+.main-btn:disabled{opacity:.72;cursor:not-allowed}
 .theme-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,46%);gap:20px;align-items:start}
 .theme-opts .setting{gap:16px}.theme-opts .setting>div:first-child{min-width:0;flex:1}.theme-opts .seg,.theme-opts .row{flex:none}.seg button{white-space:nowrap}
 .theme-pv{display:flex;flex-direction:column;gap:10px;align-items:center}
@@ -406,8 +406,8 @@ const PMODES = [['sphere', '抽奖球奖项', '每次最多抽 10 人，可分�
 $('pcards').innerHTML = PMODES.map(([m, t, h]) => `<div class="card pcard" data-m="${m}"><h3>${t} <span class="hint">${h}</span></h3>
   <div class="row add"><input class="input" id="pName-${m}" list="prizeNames" placeholder="奖项名：下拉选或直接输入" style="flex:1;min-width:140px" autocomplete="off">
   <input class="input" id="pGift-${m}" placeholder="奖品，如 MacBook Pro" style="flex:1.4;min-width:160px">
-  <input class="input" id="pCount-${m}" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额">
-  ${m === 'match' ? '' : `<input class="input" id="pPer-${m}" type="number" min="0" max="${m === 'race' ? 3 : 10}" placeholder="每次抽" style="width:90px" title="每次抽几人，留空则在抽奖时自己填">`}
+  <input class="input" id="pCount-${m}" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额" oninput="capPer('${m}')" onchange="capPer('${m}')">
+  ${m === 'match' ? '' : `<input class="input" id="pPer-${m}" type="number" min="0" max="${m === 'race' ? 3 : 10}" placeholder="每次抽" style="width:90px" title="每次抽几人，不超过名额，留空则在抽奖时自己填" onchange="capPer('${m}')">`}
   <button class="btn primary" onclick="addPrize('${m}')">添加</button></div>
   <table><thead><tr><th style="width:36px"></th><th>奖项</th><th>奖品</th><th>名额</th>${m === 'match' ? '' : '<th>每次抽</th>'}<th>进度</th><th>中奖者</th><th>移到</th><th></th></tr></thead><tbody id="prizes-${m}"></tbody></table></div>`).join('');
 
@@ -453,7 +453,7 @@ async function load() {
       return `<tr><td>${k ? `<button class="btn sm icon" title="上移" onclick="up('${p.id}')">↑</button>` : ''}</td>
       <td><b style="font-weight:500">${esc(p.name)}</b></td><td class="muted">${esc(p.gift)}</td>
       <td><input class="input" type="number" min="1" value="${p.count}" style="width:72px;height:28px" onchange="api('/api/prizes/${p.id}','PUT',{count:+this.value}).then(load)"></td>
-      ${m === 'match' ? '' : `<td><input class="input" type="number" min="0" max="${modeCap(m)}" value="${p.perDraw || ''}" placeholder="—" style="width:64px;height:28px" title="每次抽几人" onchange="api('/api/prizes/${p.id}','PUT',{perDraw:+this.value}).then(load)"></td>`}
+      ${m === 'match' ? '' : `<td><input class="input" type="number" min="0" max="${Math.min(modeCap(m), p.count)}" value="${p.perDraw || ''}" placeholder="—" style="width:64px;height:28px" title="每次抽几人，不超过名额" onchange="if(+this.value>+this.max)this.value=this.max;api('/api/prizes/${p.id}','PUT',{perDraw:+this.value}).then(load)"></td>`}
       <td><div class="row" style="flex-wrap:nowrap"><div class="bar" style="width:90px"><i style="width:${ws.length / p.count * 100}%"></i></div><span class="muted" style="font-size:12px">${ws.length}/${p.count}</span></div></td>
       <td><div class="stack">${ws.slice(0, 6).map(w => `<img src="${w.avatar}" title="${esc(w.name)}">`).join('')}</div></td>
       <td><select class="input" style="height:28px;width:auto" onchange="setMode('${p.id}',this.value)">${PMODES.map(([mm]) => `<option value="${mm}"${mm === m ? ' selected' : ''}>${modeName(mm)}</option>`).join('')}</select></td>
@@ -530,13 +530,16 @@ async function upMusic(k, file) {
 }
 // 遥控：画面高亮跟随大屏实际状态，主按钮随流程变化
 let SCR = { scene: 'mosaic', revealed: false }, ROUND = { phase: 'idle' };
+const playLeft = z => z.count - S.winners.filter(w => w.prizeId === z.id).length;
 function renderRemote() {
   const sc = SCR.scene === 'mosaic' ? 'mosaic' : 'sphere';
   $('scene').dataset.on = sc; [...$('scene').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.s === sc));
   const b = $('mainBtn'); let t, sub, cls = '', dis = false;
   if (ROUND.phase === 'running' && ROUND.mode === 'race') { t = '冲刺中…'; sub = '跑完自动揭晓'; dis = true; }
   else if (ROUND.phase === 'running' && ROUND.mode === 'match') { t = '消消乐进行中…'; sub = '淘汰完自动揭晓'; dis = true; }
-  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && (!$('dPrize').value || (PLAY === 'match' && !S.prizes.some(z => z.mode === 'match' && z.count > S.winners.filter(w => w.prizeId === z.id).length)))) { t = `开始${modeName(PLAY)}`; sub = `还没有${modeName(PLAY)}奖项`; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && S.prizes.length && S.prizes.every(z => playLeft(z) <= 0)) { t = '抽奖完毕'; sub = '全部奖项已抽完，添加新奖项后可继续'; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY)) { t = `请先设置${modeName(PLAY)}奖项`; sub = '去「奖项」页添加'; dis = true; }
+  else if (ROUND.phase === 'idle' && sc !== 'mosaic' && S && !S.prizes.some(z => (z.mode || 'sphere') === PLAY && playLeft(z) > 0)) { t = '此玩法已抽完'; sub = '可切换其他玩法'; dis = true; }
   else if (ROUND.phase === 'running') { t = '停'; sub = '慢慢停下并揭晓中奖者'; cls = 'stop'; }
   else if (ROUND.phase === 'revealed') { t = '收起结果'; sub = '回到待机，准备下一轮'; }
   else if (sc === 'mosaic' && !SCR.revealed) { t = '揭幕'; sub = '头像铺满 Logo 并出现标语'; }
@@ -667,6 +670,7 @@ async function clearCheckins() {
 // 遥控：选了奖项就把本轮人数填成它的“每次抽”，不超过剩余名额
 let nSig = '';
 const MODE_NAME = { sphere: '抽奖球', race: '冲刺赛', match: '消消乐' }, modeName = m => MODE_NAME[m] || '抽奖球';
+const capPer = m => { const c = document.getElementById('pCount-' + m), e = document.getElementById('pPer-' + m); if (!c || !e) return; const mx = Math.max(1, Math.min(modeCap(m), +c.value || 1)); e.max = mx; if (+e.value > mx) e.value = mx; };
 const modeCap = m => m === 'race' ? 3 : m === 'match' ? 20 : 10;
 let PLAY = localStorage.ld_play || 'sphere';
 const setPlay = m => { if (ROUND.phase !== 'idle') return toast('本轮结束后再切换玩法'); PLAY = m; localStorage.ld_play = m; nSig = ''; fillPrizes(true); syncN(); renderRemote(); };
@@ -684,7 +688,7 @@ function syncN() {
   if (mt) {
     const rem = S.prizes.filter(z => z.mode === 'match').map(z => [z.name, Math.max(0, z.count - S.winners.filter(w => w.prizeId === z.id).length)]).filter(q => q[1]);
     const total = rem.reduce((a, q) => a + q[1], 0), cap = Math.max(1, Math.min(20, total));
-    if (nSig !== 'match') { nSig = 'match'; $('dN').value = cap; }
+    if (nSig !== 'match:' + cap) { nSig = 'match:' + cap; $('dN').value = cap; }
     $('dN').max = cap; if (+$('dN').value > cap) $('dN').value = cap;
     let k = +$('dN').value; const take = []; for (const [nm, l] of rem) { if (k <= 0) break; const c = Math.min(l, k); take.push(`${nm}×${c}`); k -= c; }
     $('dMatchInfo').textContent = total ? `本局：${take.join('、')}` : (S.prizes.some(z => z.mode === 'match') ? '消消乐奖项已全部抽完' : '还没有消消乐奖项');
@@ -692,7 +696,7 @@ function syncN() {
   }
   const p = S.prizes.find(x => x.id === $('dPrize').value); if (!p) return;
   const left = p.count - S.winners.filter(w => w.prizeId === p.id).length, cap = Math.max(1, Math.min(modeCap(p.mode), left));
-  const sig = p.id + ':' + (p.perDraw || 0); if (nSig !== sig) { nSig = sig; $('dN').value = p.perDraw || 1; }
+  const sig = p.id + ':' + (p.perDraw || 0) + ':' + cap; if (nSig !== sig) { nSig = sig; $('dN').value = Math.min(p.perDraw || cap, cap); }
   $('dN').max = cap; if (+$('dN').value > cap) $('dN').value = cap;
 }
 // 把后台所有数字输入框换成 − 数字 + 步进器（含表格里后来渲染出来的）
