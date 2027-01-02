@@ -154,6 +154,11 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 #keys{position:fixed;top:1.4vh;right:2vh;z-index:5;font-size:1.2vh;color:var(--text-3);letter-spacing:.05em}
 #notice{position:fixed;left:50%;top:33vh;z-index:30;padding:1.4vh 3vh;font-size:2.2vh;color:#fff;opacity:0;transform:translate(-50%,1vh);transition:opacity .3s,transform .3s;pointer-events:none;white-space:nowrap}
 #notice.show{opacity:1;transform:translate(-50%,0)}
+#keyDlg{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(0,0,0,.55)}
+#keyDlg form{display:grid;gap:1.4vh;width:min(46vh,90vw);padding:3vh;border-radius:2vh;color:#fff;font-size:1.8vh}
+#keyDlg b{font-size:2.4vh;font-weight:600}#keyDlg span{opacity:.7}
+#keyDlg input{height:5vh;padding:0 1.4vh;border-radius:1vh;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:2vh;outline:none}
+#keyDlg div{display:flex;gap:1vh;justify-content:flex-end}#keyDlg button{height:4.4vh;padding:0 2.4vh;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font-size:1.8vh;cursor:pointer}#keyDlg #keyOk{background:#fff;color:#000}
 #urlWarn{position:fixed;left:50%;top:6vh;transform:translateX(-50%);z-index:31;padding:1.2vh 2.6vh;font-size:1.8vh;color:#ffd58a;white-space:nowrap}
 #urlWarn.hidden{display:none}
 </style>
@@ -197,7 +202,21 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const DPR = Math.min(devicePixelRatio || 1, 2);
 let S = { participants: [], prizes: [], winners: [], settings: {} };
 let W = innerWidth, H = innerHeight;
-const key = () => { if (localStorage.ld_admin) return localStorage.ld_admin; const k = (prompt('后台口令（大屏抽奖需要）') || '').trim(); if (k) localStorage.ld_admin = k; return k; };
+// 大屏抽奖需要后台口令：页面内输入框（不用浏览器弹窗），取消就不抽
+let keyP = null;
+function key() {
+  if (localStorage.ld_admin) return Promise.resolve(localStorage.ld_admin);
+  if (keyP) return keyP;
+  return keyP = new Promise(done => {
+    const el = document.createElement('div'); el.id = 'keyDlg';
+    el.innerHTML = '<form class="glass"><b>输入后台口令</b><span>大屏抽奖需要口令，输一次会记住</span><input type="password" id="keyIn" autocomplete="current-password" placeholder="后台口令"><div><button type="button" id="keyNo">取消</button><button id="keyOk">确定</button></div></form>';
+    document.body.appendChild(el); setTimeout(() => $('keyIn').focus(), 50);
+    const end = k => { el.remove(); keyP = null; if (k) localStorage.ld_admin = k; done(k); };
+    el.querySelector('form').onsubmit = e => { e.preventDefault(); end($('keyIn').value.trim()); };
+    $('keyNo').onclick = () => end('');
+    el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') end(''); });
+  });
+}
 // 头像缓存按「人 id + 头像地址」：同一人重新签到换了照片，大屏立刻用新照片，不会残留旧图
 const imgs = new Map(), pk = p => p.id + '|' + p.avatar;
 function img(p) {
@@ -1082,15 +1101,16 @@ function updateLeft() {
 }
 $('prize').onchange = () => { updateLeft(); const p = curPrize(); if (p && !busy && scene !== 'mosaic') { if (p.mode === 'sphere') { if (!B.tiles.length) buildSphere(); show('sphere'); } else if (p.mode === 'award') show('award'); } };
 async function api(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin': key() }, body: JSON.stringify(body || {}) });
-  const d = await r.json().catch(() => ({})); if (r.status === 401) localStorage.removeItem('ld_admin');
+  const k = await key(); if (!k) throw new Error('没有输入口令，本轮没开始');
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin': k }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({})); if (r.status === 401) { localStorage.removeItem('ld_admin'); throw new Error('口令不对，再点开始重新输入'); }
   if (!r.ok) throw new Error(d.error || '操作失败'); return d;
 }
 // =============== 头像消消乐（嵌入 match.html 演出，结果由服务端决定） ===============
 const MF = { loaded: false, on: false, done: false, pending: null };
 function matchPost(m) { $('matchFrame').contentWindow.postMessage(m, location.origin); }
 async function startMatch(p) {
-  let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return alert(e.message); }
+  let d; try { d = await api('/api/round/start', { mode: 'match', n: +$('n').value || 20 }); } catch (e) { return notice(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy'); MF.on = true; MF.done = false;
   if (scene === 'award') { if (!B.tiles.length) buildSphere(); show('sphere'); }
   $('dock').classList.add('dim'); $('matchFrame').classList.add('show'); Music.play('draw');
@@ -1112,9 +1132,9 @@ addEventListener('message', async e => {
   if (t === 'matchKey' && e.data.key && e.data.key.toLowerCase() === 'f') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 });
 async function start() {
-  if (busy) return; const p = curPrize(); if (!p) return alert('请先在后台添加奖项');
+  if (busy) return; const p = curPrize(); if (!p) return notice('请先在后台添加奖项');
   if (p.mode === 'match') return startMatch(p);
-  let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return alert(e.message); }
+  let d; try { d = await api('/api/round/start', { prizeId: p.id, n: +$('n').value || 1 }); } catch (e) { return notice(e.message); }
   roundData = d.round; busy = true; document.body.classList.add('busy');
   // 特别奖：不抽，直接公布指定的获奖人
   if (roundData.mode === 'award') { show('award'); $('btn').disabled = true; return startAward(); }

@@ -568,10 +568,10 @@ async function setNoDraw(id, v) {
 }
 function updatePool() { const wonSet = new Set(S.winners.map(w => w.participantId)); $('sPool').textContent = S.participants.filter(p => !p.noDraw && (S.settings.allowRepeatWin || !wonSet.has(p.id))).length; $('sNoDraw').textContent = S.participants.filter(p => p.noDraw).length + ' 人'; }
 const setMode = (id, m) => api('/api/prizes/' + id, 'PUT', { mode: m }).then(load);
-const delPrize = id => confirm('删除这个奖项及其中奖记录？') && api('/api/prizes/' + id, 'DELETE').then(() => { toast('已删除'); load(); });
+const delPrize = async id => { if (await ask({ title: '删除这个奖项？', desc: '它的中奖记录会一起删除，导出的中奖名单里也不再有，不能恢复。', ok: '删除', danger: true })) api('/api/prizes/' + id, 'DELETE').then(() => { toast('已删除'); load(); }); };
 const up = id => { const ids = S.prizes.map(p => p.id), i = ids.indexOf(id), m = S.prizes[i].mode || 'sphere'; let j = i - 1; while (j >= 0 && (S.prizes[j].mode || 'sphere') !== m) j--; if (j < 0) return; [ids[j], ids[i]] = [ids[i], ids[j]]; api('/api/prizes/reorder', 'POST', { ids }).then(load); };
-const revoke = id => confirm('撤销这条中奖记录？撤销后可重抽') && api('/api/winners/' + id, 'DELETE').then(() => { toast('已撤销'); load(); });
-const delPerson = (id, n) => confirm(`移除 ${n}？`) && api('/api/participants/' + id, 'DELETE').then(load);
+const revoke = async id => { if (await ask({ title: '撤销这条中奖记录？', desc: '撤销后名额退回，可以重抽。', ok: '撤销', danger: true })) api('/api/winners/' + id, 'DELETE').then(() => { toast('已撤销'); load(); }); };
+const delPerson = async (id, n) => { if (await ask({ title: `移除 ${esc(n)}？`, desc: '签到和中奖记录会一起删除。', ok: '移除', danger: true })) api('/api/participants/' + id, 'DELETE').then(load); };
 const MUSIC_LABEL = { draw: ['抽奖中', '球转动和冲刺赛时循环播放'], win: ['揭晓', '公布中奖者时播放一次'], idle: ['签到墙待机', '大屏停在签到墙时循环，需打开“待机时也放轻音乐”'], stage: ['抽奖页待机', '大屏停在抽奖页（头像球）时循环，需打开“待机时也放轻音乐”'], award: ['颁奖', '大屏切到特别奖颁奖画面时循环，公布时先放揭晓音乐'] };
 function renderMusic() {
   const m = S.settings.music || {}; const f = m.files || {};
@@ -672,7 +672,7 @@ const savePub = () => { let v = $('pubUrl').value.trim().replace(/\/+$/, ''); if
 const saveLogo = () => api('/api/settings', 'PUT', { title: $('evTitle').value.trim(), logoText: $('logoText').value.trim() || '2027', slogan: $('slogan').value.trim() }).then(() => { toast('已保存'); load(); });
 $('logoFile').onchange = e => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => api('/api/logo', 'POST', { image: r.result }).then(() => { toast('Logo 已上传'); load(); }); r.readAsDataURL(f); };
 const clearLogo = () => api('/api/logo', 'POST', {}).then(load);
-const mock = photo => { const n = prompt('生成多少个测试签到？', '200'); if (n) api('/api/mock', 'POST', { n: +n, photo }).then(() => { toast('已生成'); load(); }); };
+const mock = async photo => { if (!await ask({ title: '生成测试签到', desc: '用于彩排，之后可在这里一键清除。', body: '<input class="input" id="mockN" type="number" min="1" max="2000" value="200" style="width:100%">', ok: '生成' })) return; const n = Math.min(2000, Math.max(1, +($('mockN') || {}).value || 200)); api('/api/mock', 'POST', { n, photo }).then(() => { toast('已生成'); load(); }); };
 // 签到接口配置弹窗：步骤说明 + 需要填到平台的地址 + 输入框 + 校验文件上传
 const copyText = t => navigator.clipboard.writeText(t).then(() => toast('已复制'), () => toast('复制失败，请手动选择'));
 async function openProv(name) {
@@ -835,7 +835,7 @@ function showMissing() {
   const m = ROSTER.roster.filter(r => !r.checked);
   ask({ title: `未签到 ${m.length} 人`, body: m.length ? `<div class="miss">${m.map(r => `<span>${esc(r.name)}${r.dept ? ' · ' + esc(r.dept) : ''}</span>`).join('')}</div>` : '<div class="dlg-d">全部到齐了</div>', ok: '' });
 }
-const reset = what => confirm({ mock: '清除测试数据？', winners: '清空所有中奖记录？', all: '清空所有签到和中奖？此操作不可恢复' }[what]) && api('/api/reset', 'POST', { what }).then(() => { toast('已清除'); load(); });
+const reset = async what => { const t = { mock: ['清除测试数据？', '只删测试签到，真实签到保留。'], winners: ['清空所有中奖记录？', '所有奖项名额退回，可以重新抽。'], all: ['清空所有签到和中奖？', '此操作不可恢复。'] }[what]; if (await ask({ title: t[0], desc: t[1], ok: '清除', danger: true })) api('/api/reset', 'POST', { what }).then(() => { toast('已清除'); load(); }); };
 const imp = () => api('/api/import', 'POST', { csv: $('csv').value }).then(d => { toast('已导入 ' + d.imported + ' 人'); $('csv').value = ''; load(); });
 // 后台口令：页面内输入框，不用浏览器 prompt（手机上取消后会反复弹、关不掉）
 let loginP = null;

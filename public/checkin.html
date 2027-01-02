@@ -22,6 +22,7 @@
     <input class="field" id="name" maxlength="20" placeholder="昵称 / 姓名">
     <input class="field" id="dept" maxlength="20" placeholder="部门（摇一摇环节按部门加油）">
     <button class="btn full" id="go">签到</button>
+    <div id="err" style="min-height:20px;margin-top:10px;text-align:center;font-size:14px;color:#ff8a8a"></div>
   </div>
 </div>
 <script src="/avatars.js"></script>
@@ -82,14 +83,15 @@ $('file').onchange = e => {
 };
 document.getElementById('go').onclick = async () => {
   const name = document.getElementById('name').value.trim();
-  if (!name) return alert('请填写昵称');
+  const err = document.getElementById('err'); err.textContent = '';
+  if (!name) { err.textContent = '请填写昵称'; document.getElementById('name').focus(); return; }
   if (!uploaded) { try { if (kind === 'name') { pic = ''; avatar = await nameCard(name); } else avatar = await picToJpeg(pic); } catch (e) { avatar = null; } }
   const btn = document.getElementById('go'); btn.disabled = true; btn.textContent = '提交中';
-  const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  let d; try { const r = await fetch('/api/checkin', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, avatar, pic: uploaded ? '' : pic, dept: document.getElementById('dept').value }) });
-  const d = await r.json();
+  d = await r.json(); } catch (e) { d = { error: '网络不太好，请稍后再点一次' }; }
   if (d.ok) location.href = '/done.html?id=' + d.id;
-  else { alert(d.error || '签到失败'); btn.disabled = false; btn.textContent = '签到'; }
+  else { err.textContent = d.error || '签到失败，请再试一次'; btn.disabled = false; btn.textContent = '签到'; }
 };
 </script>
 </body></html>
