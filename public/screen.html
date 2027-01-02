@@ -115,23 +115,23 @@ body.busy #qr,body.busy #count{opacity:.0;transform:translateY(2vh)}
 #awardStage::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45))}
 @keyframes awZoom{to{transform:scale(1.06)}}
 body.award #qr,body.award #count{opacity:0;pointer-events:none}
-#awardCard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;gap:6vh;padding:0 8vw;opacity:0;pointer-events:none;transition:opacity .6s}
+#awardCard{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:flex-start;gap:6vh;padding:0 8vw 0 9vw;opacity:0;pointer-events:none;transition:opacity .6s}
 #awardCard.show{opacity:1;pointer-events:auto}
-#awardCard .ph{flex:none;height:64vh;aspect-ratio:3/4;border-radius:2vh;padding:.6vh;background:linear-gradient(135deg,#fff3cf,#d8a845 45%,#fff3cf 55%,#b98a2e);box-shadow:0 3vh 8vh rgba(0,0,0,.55),0 0 10vh rgba(255,200,120,.25);opacity:0;transform:translateX(-5vh) scale(.96);transition:all .9s cubic-bezier(.2,1,.3,1)}
-#awardCard .ph img{width:100%;height:100%;object-fit:cover;border-radius:1.5vh;display:block;background:#2a0a0a}
-#awardCard .tx{max-width:46vw;opacity:0;transform:translateX(5vh);transition:all .9s .15s cubic-bezier(.2,1,.3,1)}
+#awardCard .ph{flex:none;height:64vh;aspect-ratio:3/4;border-radius:2vh;padding:.5vh;background:conic-gradient(from 200deg,#fff,rgba(255,255,255,.2),#cfe3ff,rgba(255,255,255,.2),#fff);box-shadow:0 3vh 8vh rgba(0,0,0,.5),0 0 80px rgba(255,255,255,.3);opacity:0;transform:translateX(-5vh) scale(.96);transition:all .9s cubic-bezier(.2,1,.3,1)}
+#awardCard .ph img{width:100%;height:100%;object-fit:cover;border-radius:1.6vh;display:block;border:.5vh solid #0c0a18;box-sizing:border-box;background:#0c0a18}
+#awardCard .tx{flex:1;min-width:0;max-width:62vw;opacity:0;transform:translateX(5vh);transition:all .9s .15s cubic-bezier(.2,1,.3,1)}
 #awardCard.in .ph,#awardCard.in .tx{opacity:1;transform:none}
-#awardCard .lb{font-size:2vh;letter-spacing:.6em;color:#ffe3a8;opacity:.85}
-#awardCard .pz{font-size:5.2vh;font-weight:800;letter-spacing:.15em;margin:1.2vh 0 .4vh;background:linear-gradient(180deg,#fff7de,#f1c66a 60%,#c8902f);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 .4vh 1.2vh rgba(0,0,0,.4))}
-#awardCard .gf{font-size:2vh;color:#ffe9c4;opacity:.8;letter-spacing:.1em}
-#awardCard .nm{font-size:8vh;font-weight:800;letter-spacing:.12em;margin-top:4vh;color:#fff;text-shadow:0 .6vh 2vh rgba(0,0,0,.5)}
-#awardCard .dp{font-size:2.2vh;color:#ffe9c4;letter-spacing:.3em;margin-top:.6vh}
-#awardCard .say{margin-top:3.6vh;padding:2.4vh 3vh;border-left:.4vh solid #f1c66a;background:rgba(0,0,0,.28);border-radius:0 1.4vh 1.4vh 0;font-size:2.5vh;line-height:1.75;color:#fff5e6;letter-spacing:.06em;white-space:pre-wrap}
+#awardCard .lb{font-size:2vh;letter-spacing:.6em;color:var(--text-2)}
+#awardCard .pz{font-size:5vh;font-weight:700;letter-spacing:.2em;margin:1.2vh 0 .6vh}
+#awardCard .gf{font-size:2vh;color:var(--text-2);letter-spacing:.12em}
+#awardCard .nm{font-size:8vh;font-weight:700;letter-spacing:.1em;margin-top:4vh;color:#fff;text-shadow:0 .6vh 2vh rgba(0,0,0,.45)}
+#awardCard .dp{font-size:2.1vh;color:var(--text-2);letter-spacing:.3em;margin-top:.6vh}
+#awardCard .say{margin-top:3.6vh;padding:2.4vh 3vh;border-radius:1.6vh;font-size:2.5vh;line-height:1.75;color:var(--text,#fff);letter-spacing:.06em;white-space:pre-wrap}
 #awardCard .say:empty{display:none}
 #awardCard .say span{opacity:0;transition:opacity .4s}
 #awardCard .say span.on{opacity:1}
-#awardCard .tip{position:absolute;bottom:4vh;left:0;right:0;text-align:center;color:rgba(255,240,220,.6);font-size:1.5vh;letter-spacing:.2em}
-#awardCard.nophoto{gap:0}#awardCard.nophoto .ph{display:none}#awardCard.nophoto .tx{text-align:center;max-width:70vw}#awardCard.nophoto .say{border-left:0;border-radius:1.4vh}
+#awardCard .tip{position:absolute;bottom:4vh;left:0;right:0;text-align:center;color:var(--text-3);font-size:1.5vh;letter-spacing:.2em}
+#awardCard.nophoto{justify-content:center;padding:0 8vw}#awardCard.nophoto .ph{display:none}#awardCard.nophoto .tx{text-align:center;flex:none;max-width:70vw}
 #fx{position:fixed;inset:0;z-index:21;pointer-events:none}
 /* 名单抽屉 */
 #list{position:fixed;right:3vh;top:11vh;bottom:16vh;width:24vw;z-index:7;padding:2vh;overflow:auto;transform:translateX(120%);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -176,7 +176,7 @@ body.preview #dock,body.preview #keys,body.preview #qr,body.preview #count,body.
 <div id="sound" class="glass pill hidden">点一下屏幕开启音乐</div>
 <iframe id="matchFrame" title="头像消消乐"></iframe>
 <div id="modal"><div class="label" id="mLabel">恭喜</div><div class="prize gold-text" id="mPrize"></div><div class="grid" id="mGrid"></div><div class="tip">按空格继续</div></div>
-<div id="awardCard"><div class="ph"><img id="awImg" alt=""></div><div class="tx"><div class="lb">特 别 奖</div><div class="pz" id="awPrize"></div><div class="gf" id="awGift"></div><div class="nm" id="awName"></div><div class="dp" id="awDept"></div><div class="say" id="awSay"></div></div><div class="tip" id="awTip"></div></div>
+<div id="awardCard"><div class="ph"><img id="awImg" alt=""></div><div class="tx"><div class="lb">特 别 奖</div><div class="pz gold-text" id="awPrize"></div><div class="gf" id="awGift"></div><div class="nm" id="awName"></div><div class="dp" id="awDept"></div><div class="say glass" id="awSay"></div></div><div class="tip" id="awTip"></div></div>
 <canvas id="fx"></canvas>
 
 <script src="/music.js"></script>
