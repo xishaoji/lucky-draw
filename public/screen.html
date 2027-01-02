@@ -1216,6 +1216,8 @@ function renderList() {
 let firstLoad = true, lastLogoKey = '', firstMusic = true;
 async function load(newId) {
   S = await (await fetch('/api/state')).json();
+  // 与后台「奖项」页一致：按 抽奖球 → 冲刺赛 → 消消乐 → 特别奖 模块顺序排，模块内保持原顺序
+  { const MO = ['sphere', 'race', 'match', 'award']; S.prizes = S.prizes.map((p, i) => [p, i]).sort((a, b) => (MO.indexOf(a[0].mode || 'sphere') - MO.indexOf(b[0].mode || 'sphere')) || a[1] - b[1]).map(x => x[0]); }
   $('title').textContent = S.title; document.title = S.title; $('num').textContent = S.participants.length;
   $('urlWarn').classList.toggle('hidden', !!S.urlOk || PREVIEW);
   { const q = document.querySelector('#qr img'), u = '/api/qr.svg?u=' + encodeURIComponent(S.checkinUrl); if (q.getAttribute('src') !== u) q.setAttribute('src', u); }
