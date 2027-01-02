@@ -191,6 +191,7 @@ tbody tr:hover{background:rgba(255,255,255,.025)}
 .dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
 .empty{padding:40px 0;text-align:center;color:var(--text-3)}
 .scroll{max-height:560px;overflow:auto}
+.pscroll{max-height:440px;overflow:auto}.pscroll thead th{position:sticky;top:0;z-index:2;background:#121214}
 .feed .it{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
 .feed .it:last-child{border-bottom:0}
 .feed .time{margin-left:auto;color:var(--text-3);font-size:12px;font-variant-numeric:tabular-nums}
@@ -414,7 +415,7 @@ $('pcards').innerHTML = PMODES.map(([m, t, h]) => `<div class="card pcard" data-
   ${m === 'award' ? '' : `<input class="input" id="pCount-${m}" type="number" min="1" value="1" style="width:90px" title="名额" placeholder="名额" oninput="capPer('${m}')" onchange="capPer('${m}')">`}
   ${m === 'match' || m === 'award' ? '' : `<input class="input" id="pPer-${m}" type="number" min="0" max="${m === 'race' ? 3 : 10}" placeholder="每次抽" style="width:90px" title="每次抽几人，不超过名额，留空则在抽奖时自己填" onchange="capPer('${m}')">`}
   <button class="btn primary" onclick="addPrize('${m}')">添加</button></div>
-  <table><thead><tr>${m === 'award' ? '<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>获奖人</th><th>已颁发</th><th>移到</th><th></th>' : `<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>名额</th>${m === 'match' ? '' : '<th>每次抽</th>'}<th>进度</th><th>中奖者</th><th>移到</th><th></th>`}</tr></thead><tbody id="prizes-${m}"></tbody></table></div>`).join('');
+  <div class="pscroll"><table><thead><tr>${m === 'award' ? '<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>获奖人</th><th>已颁发</th><th>移到</th><th></th>' : `<th style="width:36px"></th><th>奖项</th><th>奖品</th><th>名额</th>${m === 'match' ? '' : '<th>每次抽</th>'}<th>进度</th><th>中奖者</th><th>移到</th><th></th>`}</tr></thead><tbody id="prizes-${m}"></tbody></table></div></div>`).join('');
 
 async function load() {
   S = await (await fetch('/api/state')).json();
